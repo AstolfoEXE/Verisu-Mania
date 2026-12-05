@@ -158,13 +158,8 @@ module pulse4_top
     );
 
     // ---------- Text ----------
-    logic title_on, jp_raw, jg_raw, jm_raw;
+    logic jp_raw, jg_raw, jm_raw;
     logic [3:0] key_on;
-
-    text_line #(.N(12), .SCALE(2)) title_t (
-        .sx(sx), .sy(sy), .x0(10'd224), .y0(10'd16),
-        .chars("VERISU MANIA"), .on(title_on)
-    );
 
     text_line #(.N(7), .SCALE(2)) perfect_t (
         .sx(sx), .sy(sy), .x0(10'd490), .y0(10'd200),
@@ -192,7 +187,7 @@ module pulse4_top
     wire jg_on = jg_raw && (judge_pix == 2'd2);
     wire jm_on = jm_raw && (judge_pix == 2'd3);
 
-    wire text_on = de && (title_on || (|key_on) || jp_on || jg_on || jm_on);
+    wire text_on = de && ((|key_on) || jp_on || jg_on || jm_on);
 
     logic [11:0] text_rgb;
     always_comb begin
