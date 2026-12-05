@@ -85,6 +85,34 @@ module pulse4_top (
         .note_visible(nv), .note_lane(nl), .note_y(ny)
     );
     
+    localparam int TEST_NOTE_TIME = 3000;
+    // change the scheduler instance to: #(.NOTE_TIME_MS(TEST_NOTE_TIME))
+
+    logic       note_active = 1'b0;
+    logic       hit_done    = 1'b0;
+    logic       judge_valid;
+    logic [1:0] judge;
+    logic signed [15:0] error_ms;
+
+    lane_judge judge0 (
+        .clk(CLK100MHZ), .rst(rst_game),
+        .song_time_ms(song_time),
+        .note_valid(note_active),
+        .note_time_ms(32'(TEST_NOTE_TIME)),
+        .press(lane_press[0]),
+        .judge_valid(judge_valid), .judge(judge), .error_ms(error_ms)
+    );
+
+    always_ff @(posedge CLK100MHZ) begin
+        if (enter_press) begin
+            note_active <= 1'b1;
+            hit_done    <= 1'b0;
+        end else if (judge_valid) begin
+            note_active <= 1'b0;
+            if (judge != 2'd3) hit_done <= 1'b1;   // hit: remove the note
+        end
+    end
+    
     // ---------- Snapshot into the pixel domain ----------
     logic [13:0] view_pix;
     snapshot_cdc #(.W(14)) view_cdc (
