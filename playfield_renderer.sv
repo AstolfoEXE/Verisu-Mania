@@ -25,12 +25,12 @@ module playfield_renderer
     localparam int BOX_Y0    = pulse4_pkg::HIT_C - BOX/2;   // top of the receptor box
     localparam int BOX_DX    = (LANE_W - BOX) / 2;          // box offset inside a lane
 
-    logic        in_field, on_sep, on_hit, on_recep, on_ring, on_fill;
+    logic        in_field, on_sep, on_hit, on_recep;
     logic [1:0]  lane;
     logic [9:0]  lane_x;       // x offset inside the current lane
     logic [11:0] lane_color;   // {R,G,B}, 4 bits each
-    logic [11:0] rgb;
-    int          bx, by;
+    logic [11:0] base, mid, rgb;
+    int          bx, by, cov_fill, cov_ring;
 
     wire bar_mode = (skin == pulse4_pkg::SKIN_BAR);
 
@@ -54,12 +54,6 @@ module playfield_renderer
         on_hit   = bar_mode && in_field && (sy >= HIT_Y) && (sy < HIT_Y + HIT_H);
         on_recep = bar_mode && in_field && (sy >= RECEP_Y) && (sy < RECEP_Y + RECEP_H)
                    && (lane_x >= RECEP_PAD) && (lane_x < LANE_W - RECEP_PAD);
-
-        // Shaped skins: outline ring that fills while the key is held
-        bx      = int'(lane_x) - BOX_DX;
-        by      = int'(sy) - BOX_Y0;
-        on_ring = !bar_mode && in_field && shape_ring(skin, bx, by);
-        on_fill = !bar_mode && in_field && shape_body(skin, bx, by);
     end
 
     // Receptor color for the bar skin: bright when held, dim otherwise
@@ -72,16 +66,22 @@ module playfield_renderer
         endcase
     end
 
-    // Priority: hit line > bar receptor > ring > pressed fill > separator > field > background
+    // Layers: background < separators/bar parts < pressed fill < outline ring
     always_comb begin
-        if      (!de)                         rgb = 12'h000;
-        else if (on_hit)                      rgb = 12'hFFF;
-        else if (on_recep)                    rgb = lane_color;
-        else if (on_ring)                     rgb = 12'hFFF;
-        else if (on_fill && lane_down[lane])  rgb = 12'h888;
-        else if (on_sep)                      rgb = 12'h667;
-        else if (in_field)                    rgb = 12'h012;
-        else                                  rgb = 12'h123;
+        if      (on_hit)   base = 12'hFFF;
+        else if (on_recep) base = lane_color;
+        else if (on_sep)   base = 12'h667;
+        else if (in_field) base = 12'h012;
+        else               base = 12'h123;
+
+        bx = int'(lane_x) - BOX_DX;
+        by = int'(sy) - BOX_Y0;
+
+        cov_fill = (!bar_mode && in_field && lane_down[lane]) ? shape_cov(skin, bx, by) : 0;
+        cov_ring = (!bar_mode && in_field) ? ring_cov(skin, bx, by) : 0;
+
+        mid = blend12(12'h888, base, cov_fill);
+        rgb = de ? blend12(12'hFFF, mid, cov_ring) : 12'h000;
     end
 
     assign {red, green, blue} = rgb;

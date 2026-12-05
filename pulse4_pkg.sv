@@ -4,7 +4,7 @@ package pulse4_pkg;
     localparam int HIT_Y    = 400;
     localparam int HIT_H    = 4;
     localparam int HIT_C    = HIT_Y + HIT_H/2;   // 402: note center at target time
-    localparam int NOTE_H   = 40;                // square note box; circle diameter
+    localparam int NOTE_H   = 76;                // square note box; circle diameter
     localparam int BAR_H    = 16;                // bar skin height
     localparam int NOTE_PAD = 6;                 // bar skin horizontal inset inside a lane
     localparam int RING_W   = 3;                 // outline thickness for shaped skins

@@ -1,5 +1,6 @@
 module pulse4_top
     import pulse4_pkg::*;
+    import shape_pkg::*;
 (
     input  logic        CLK100MHZ,
     input  logic        PS2_CLK,
@@ -142,6 +143,7 @@ module pulse4_top
 
     // ---------- Note drawing ----------
     logic        note_on;
+    logic [2:0]  note_alpha;
     logic [11:0] note_rgb;
 
     note_renderer note_r (
@@ -149,7 +151,7 @@ module pulse4_top
         .note_visible(view_pix[13]), .note_lane(view_pix[12:11]),
         .note_y(view_pix[10:0]),
         .skin(SKIN),
-        .note_on(note_on), .note_rgb(note_rgb)
+        .note_on(note_on), .note_alpha(note_alpha), .note_rgb(note_rgb)
     );
 
     // ---------- Playfield ----------
@@ -203,9 +205,10 @@ module pulse4_top
         else if (jm_on)   text_rgb = 12'hF55;
     end
 
-    // ---------- Mixing: text > note > playfield ----------
-    wire [11:0] out_rgb = text_on ? text_rgb :
-                          note_on ? note_rgb : {pf_r, pf_g, pf_b};
+    // ---------- Mixing: text > note (blended) > playfield ----------
+    wire [11:0] pf_rgb   = {pf_r, pf_g, pf_b};
+    wire [11:0] game_rgb = blend12(note_rgb, pf_rgb, int'(note_alpha));
+    wire [11:0] out_rgb  = text_on ? text_rgb : game_rgb;
 
     always_ff @(posedge clk_pix) begin
         VGA_HS <= hsync;
