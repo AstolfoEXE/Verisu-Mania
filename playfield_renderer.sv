@@ -77,8 +77,8 @@ module playfield_renderer
         bx = int'(lane_x) - BOX_DX;
         by = int'(sy) - BOX_Y0;
 
-        cov_fill = (!bar_mode && in_field && lane_down[lane]) ? shape_cov(skin, bx, by) : 0;
-        cov_ring = (!bar_mode && in_field) ? ring_cov(skin, bx, by) : 0;
+        cov_fill = (!bar_mode && in_field && lane_down[lane]) ? shape_cov(skin, lane, bx, by) : 0;
+        cov_ring = (!bar_mode && in_field) ? ring_cov(skin, lane, bx, by) : 0;
 
         mid = blend12(12'h888, base, cov_fill);
         rgb = de ? blend12(12'hFFF, mid, cov_ring) : 12'h000;

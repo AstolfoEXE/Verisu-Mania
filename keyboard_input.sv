@@ -3,6 +3,13 @@ module keyboard_input (
     input  logic       rst,
     input  logic       ps2_clk,
     input  logic       ps2_data,
+    input  logic [31:0] keybinds,
+
+    // Decoded key events, used for rebinding
+    output logic       ev_valid,
+    output logic [7:0] ev_code,
+    output logic       ev_ext,
+    output logic       ev_break,
 
     output logic [3:0] lane_down,
     output logic [3:0] lane_press,
@@ -12,8 +19,6 @@ module keyboard_input (
 );
     logic [7:0] rx_data;
     logic       rx_valid;
-    logic       ev_valid, ev_ext, ev_break;
-    logic [7:0] ev_code;
 
     ps2_receiver rx (
         .clk(clk), .rst(rst),
@@ -31,7 +36,7 @@ module keyboard_input (
     key_tracker trk (
         .clk(clk), .rst(rst | rx_error),   // clear held keys on a bad frame
         .ev_valid(ev_valid), .ev_code(ev_code),
-        .ev_ext(ev_ext), .ev_break(ev_break),
+        .ev_ext(ev_ext), .ev_break(ev_break), .keybinds(keybinds),
         .lane_down(lane_down), .lane_press(lane_press),
         .enter_down(enter_down), .enter_press(enter_press)
     );

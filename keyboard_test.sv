@@ -22,6 +22,7 @@ module keyboard_test (
                       .ev_valid(ev_valid), .ev_code(ev_code), .ev_ext(ev_ext), .ev_break(ev_break));
     key_tracker  trk (.clk(CLK100MHZ), .rst(rst), .ev_valid(ev_valid), .ev_code(ev_code),
                       .ev_ext(ev_ext), .ev_break(ev_break),
+                      .keybinds(pulse4_pkg::DEFAULT_BINDS),
                       .lane_down(lane_down), .lane_press(lane_press),
                       .enter_down(enter_down), .enter_press(enter_press));
 

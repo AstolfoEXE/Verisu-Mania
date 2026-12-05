@@ -33,7 +33,7 @@ module note_renderer
         end else begin
             lx    = int'(sx) - (lane_x0 + (LANE_W - NOTE_H)/2);
             ly    = int'(sy) - (y_c - NOTE_H/2);
-            alpha = shape_cov(skin, lx, ly);
+            alpha = shape_cov(skin, note_lane, lx, ly);
         end
 
         note_alpha = (de && note_visible) ? 3'(alpha) : 3'd0;
