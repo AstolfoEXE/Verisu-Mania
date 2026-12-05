@@ -28,6 +28,7 @@ module tb_lane_judge;
         input int exp_count, input int exp_judge, input int exp_err
     );
         count = 0;
+        t = 2800; press = 0;          // start before the note, never overdue
         rst = 1; note_valid = 0; repeat (3) @(posedge clk); #1;
         rst = 0; note_valid = valid; repeat (2) @(posedge clk); #1;
 
