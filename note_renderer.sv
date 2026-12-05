@@ -1,5 +1,6 @@
 module note_renderer
     import pulse4_pkg::*;
+    import shape_pkg::*;
 (
     input  logic               de,
     input  logic [9:0]         sx,
@@ -7,27 +8,33 @@ module note_renderer
     input  logic               note_visible,
     input  logic [1:0]         note_lane,
     input  logic signed [10:0] note_y,
+    input  logic [1:0]         skin,
 
     output logic               note_on,
     output logic [11:0]        note_rgb
 );
-    logic signed [11:0] y_c, y_top, y_bot, sy_s;
-    logic [9:0]         x_start, x_end;
-    logic               in_x, in_y;
+    int  lane_x0, y_c, lx, ly, bar_top;
+    logic hit;
 
     always_comb begin
-        y_c   = note_y;                       // sign-extends
-        y_top = y_c - NOTE_H/2;
-        y_bot = y_top + NOTE_H;
-        sy_s  = {2'b00, sy};
+        lx      = 0;
+        ly      = 0;
+        bar_top = 0;
+        lane_x0 = FIELD_X + int'(note_lane) * LANE_W;
+        y_c     = int'(note_y);                    // sign-extends
 
-        x_start = FIELD_X + note_lane*LANE_W + NOTE_PAD;
-        x_end   = x_start + LANE_W - 2*NOTE_PAD;
+        if (skin == SKIN_BAR) begin
+            bar_top = y_c - BAR_H/2;
+            hit = (int'(sx) >= lane_x0 + NOTE_PAD) &&
+                  (int'(sx) <  lane_x0 + LANE_W - NOTE_PAD) &&
+                  (int'(sy) >= bar_top) && (int'(sy) < bar_top + BAR_H);
+        end else begin
+            lx  = int'(sx) - (lane_x0 + (LANE_W - NOTE_H)/2);
+            ly  = int'(sy) - (y_c - NOTE_H/2);
+            hit = shape_body(skin, lx, ly);
+        end
 
-        in_x = (sx >= x_start) && (sx < x_end);
-        in_y = (sy_s >= y_top) && (sy_s < y_bot);
-
-        note_on = de && note_visible && in_x && in_y;
+        note_on = de && note_visible && hit;
 
         case (note_lane)
             2'd0:    note_rgb = 12'h5DF;

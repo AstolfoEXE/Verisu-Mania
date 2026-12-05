@@ -13,6 +13,9 @@ module pulse4_top
     output logic [15:0] LED
 );
 
+    // Note skin: SKIN_BAR or SKIN_CIRCLE (menu setting comes later)
+    localparam logic [1:0] SKIN = SKIN_CIRCLE;
+
     // ---------- Pixel clock ----------
     logic clk_pix, clk_locked;
 
@@ -145,6 +148,7 @@ module pulse4_top
         .de(de), .sx(sx), .sy(sy),
         .note_visible(view_pix[13]), .note_lane(view_pix[12:11]),
         .note_y(view_pix[10:0]),
+        .skin(SKIN),
         .note_on(note_on), .note_rgb(note_rgb)
     );
 
@@ -154,6 +158,7 @@ module pulse4_top
     playfield_renderer playfield (
         .de(de), .sx(sx), .sy(sy),
         .lane_down(lane_pix),
+        .skin(SKIN),
         .red(pf_r), .green(pf_g), .blue(pf_b)
     );
 
