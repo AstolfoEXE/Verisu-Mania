@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 
 // Checks the circle shape: symmetry, coverage totals, and a few exact pixels.
-// Expected numbers assume NOTE_H = 76 and RING_W = 3.
+// Expected numbers assume NOTE_H = 60 and RING_W = 3.
 module tb_shape;
     import pulse4_pkg::*;
     import shape_pkg::*;
@@ -35,22 +35,22 @@ module tb_shape;
             end
         end
 
-        if (NOTE_H == 76 && RING_W == 3) begin
-            check_int("fully covered pixels", full_n,   4404);
-            check_int("touched pixels",       any_n,    4596);
-            check_int("body coverage sum",    body_sum, 18032);
-            check_int("ring coverage sum",    ring_sum, 2764);
+        if (NOTE_H == 60 && RING_W == 3) begin
+            check_int("fully covered pixels", full_n,   2724);
+            check_int("touched pixels",       any_n,    2876);
+            check_int("body coverage sum",    body_sum, 11216);
+            check_int("ring coverage sum",    ring_sum, 2152);
 
-            check_int("center",               shape_cov(SKIN_CIRCLE, 37, 37), 4);
-            check_int("top middle",           shape_cov(SKIN_CIRCLE, 37, 0),  3);
-            check_int("top row far",          shape_cov(SKIN_CIRCLE, 30, 0),  1);
+            check_int("center",               shape_cov(SKIN_CIRCLE, 29, 29), 4);
+            check_int("top middle",           shape_cov(SKIN_CIRCLE, 29, 0),  3);
+            check_int("top row far",          shape_cov(SKIN_CIRCLE, 23, 0),  1);
             check_int("corner",               shape_cov(SKIN_CIRCLE, 0, 0),   0);
-            check_int("ring left edge",       ring_cov(SKIN_CIRCLE, 0, 37),   3);
-            check_int("ring next pixel",      ring_cov(SKIN_CIRCLE, 1, 37),   4);
-            check_int("ring third pixel",     ring_cov(SKIN_CIRCLE, 2, 37),   4);
-            check_int("ring inner edge",      ring_cov(SKIN_CIRCLE, 3, 37),   1);
-            check_int("inside the ring",      ring_cov(SKIN_CIRCLE, 4, 37),   0);
-            check_int("ring center",          ring_cov(SKIN_CIRCLE, 37, 37),  0);
+            check_int("ring left edge",       ring_cov(SKIN_CIRCLE, 0, 29),   3);
+            check_int("ring next pixel",      ring_cov(SKIN_CIRCLE, 1, 29),   4);
+            check_int("ring third pixel",     ring_cov(SKIN_CIRCLE, 2, 29),   4);
+            check_int("ring inner edge",      ring_cov(SKIN_CIRCLE, 3, 29),   1);
+            check_int("inside the ring",      ring_cov(SKIN_CIRCLE, 4, 29),   0);
+            check_int("ring center",          ring_cov(SKIN_CIRCLE, 29, 29),  0);
         end
 
         if (errors == 0) $display("PASS: shape");
