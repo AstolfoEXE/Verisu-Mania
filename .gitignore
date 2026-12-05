@@ -1,0 +1,17 @@
+# Vivado generated output
+*.cache/
+*.hw/
+*.runs/
+*.sim/
+*.gen/
+*.ip_user_files/
+*.jou
+*.log
+*.str
+*.backup.*
+.Xil/
+webtalk*
+
+# Archives (keep source files in the repo instead)
+*.rar
+*.zip
