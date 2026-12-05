@@ -22,6 +22,7 @@ module tb_pulse4_integration;
     ) dut (
         .CLK100MHZ(clk),
         .PS2_CLK(ps2_clk), .PS2_DATA(ps2_data),
+        .BTNC(1'b0), .BTNU(1'b0), .BTND(1'b0), .BTNL(1'b0), .BTNR(1'b0),
         .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B),
         .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
         .LED(LED)
