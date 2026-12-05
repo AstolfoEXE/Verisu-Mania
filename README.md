@@ -17,7 +17,7 @@ A four-key, osu!mania-style rhythm game in SystemVerilog for the Digilent Nexys 
 | Single-note scheduler and `lane_judge` | Done |
 | Text renderer, on-screen judgment, LED feedback | Done (needs hardware check) |
 | Chart playback, four-lane judging | Planned |
-| Score, combo, results screen | Planned |
+| Score, combo, HUD, results screen | Done (needs hardware check) |
 | Song select and settings (speed, keybinds, skins) | Planned |
 | Audio and PC-side chart generator | Planned |
 
@@ -37,6 +37,12 @@ A four-key, osu!mania-style rhythm game in SystemVerilog for the Digilent Nexys 
 | `lane_judge.sv` | Perfect (40 ms), Good (100 ms), Miss timing judge |
 | `simple_480p.sv`, `playfield_renderer.sv`, `note_renderer.sv` | Video |
 | `font_pkg.sv`, `text_line.sv` | 8x8 text rendering |
+| `score_combo.sv` | Score, combo, max combo, hit counts, accuracy terms |
+| `div_u32.sv` | Restoring divider for the accuracy percentage |
+| `bin2bcd.sv` | Binary to packed BCD for the on-screen numbers |
+| `num_pkg.sv` | Number and grade formatting helpers |
+| `hud_renderer.sv` | Score and combo panel in the left margin |
+| `results_renderer.sv` | End-of-song summary screen |
 | `snapshot_cdc.sv` | Multi-bit state crossing |
 | `sim/` | Testbenches |
 
@@ -53,6 +59,16 @@ Add the `sim/` files as simulation sources and run:
 
 - `tb_lane_judge`: timing windows, boundaries, ignored early presses, and single result per note.
 - `tb_text_line`: glyph pixel counts and spot checks.
+- `tb_score_combo`: Perfect/Good/Miss values, combo reset, hit counts, accuracy terms.
+- `tb_bin2bcd`: double-dabble output for a set of values.
+- `tb_div_u32`: division results, remainders and the divide-by-zero guard.
+- `tb_num_pkg`: digit strings, right alignment, percentages and grade letters.
+- `tb_hud_layout`: every HUD pixel lands in the left margin.
+- `tb_pulse4_integration`: PS/2 frames in, one Perfect out, then the results screen and a restart.
+
+`sim/clk_wiz_vga_sim.sv` is a stand-in for the Clocking Wizard so testbenches run
+outside Vivado. Add `-DPIXDIV=64` when compiling `tb_pulse4_integration`; the
+slower pixel clock keeps the run to a couple of minutes instead of hours.
 
 Each testbench prints `PASS` or `FAILED`.
 
