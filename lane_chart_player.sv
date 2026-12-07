@@ -14,7 +14,8 @@ module lane_chart_player
 
     output logic               judge_valid,
     output logic [1:0]         judge,          // 1 = Perfect, 2 = Good, 3 = Miss
-    output logic signed [15:0] error_ms
+    output logic signed [15:0] error_ms,
+    output logic [AW-1:0]      cur_idx         // index of the note being judged
 );
     logic [AW-1:0] ptr = '0;
     wire           note_valid = (rom_data != CHART_END);
@@ -29,6 +30,7 @@ module lane_chart_player
     );
 
     assign rom_addr = ptr;
+    assign cur_idx  = ptr;     // still the judged note while judge_valid is high
 
     always_ff @(posedge clk) begin
         if (rst || restart)  ptr <= '0;

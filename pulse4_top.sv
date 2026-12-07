@@ -1,15 +1,18 @@
 // Verisu Mania - top level
-// Phase 3 scoring carried on top of the phase 5 settings work: score, combo,
-// HUD panel and the results screen live in the 100 MHz domain, opening the
-// settings screen stops the song, and the settings panel sits above the
-// results screen in the display mix.
+// Chart playback, scoring, HUD, results and settings.
+//
+// TEST_NOTE_TIME < 0 (the default) plays the chart through chart_engine.
+// A non-negative TEST_NOTE_TIME keeps the old single test note on lane 0 at
+// that time, which the short testbenches use.
+//
+// Display priority is settings > results > HUD > judge text > note > playfield.
 
 module pulse4_top
     import pulse4_pkg::*;
     import shape_pkg::*;
 #(
     parameter int PREROLL_MS     = 3000,
-    parameter int TEST_NOTE_TIME = 3000,    // the test note reaches the line here
+    parameter int TEST_NOTE_TIME = -1,      // -1: play the chart; >= 0: single test note
     parameter int SONG_END_MS    = 12000    // end of the placeholder song
 ) (
     input  logic        CLK100MHZ,
@@ -24,6 +27,9 @@ module pulse4_top
     output logic        VGA_VS,
     output logic [15:0] LED
 );
+
+    localparam bit USE_CHART = (TEST_NOTE_TIME < 0);
+    localparam int SLOTS     = 8;              // on-screen notes tracked per lane
 
     // ---------- Pixel clock ----------
     logic clk_pix, clk_locked;
@@ -144,50 +150,72 @@ module pulse4_top
     // with the settings screen closed.
     wire run_live = playing && !results_active && !in_settings;
 
-    // ---------- Note position ----------
-    logic               nv;
-    logic [1:0]         nl;
-    logic signed [10:0] ny;
-
-    single_note_scheduler #(.NOTE_TIME_MS(TEST_NOTE_TIME)) note_sched (
-        .clk(CLK100MHZ), .song_time_ms(song_time), .speed_level(speed_level),
-        .note_visible(nv), .note_lane(nl), .note_y(ny)
-    );
-
-    // ---------- Judgment (100 MHz domain) ----------
-    logic               note_active = 1'b0;
-    logic               hit_done    = 1'b0;
-    logic               judge_valid;
-    logic [1:0]         judge;
-    logic signed [15:0] error_ms;
-
     // Presses only count during a live run
     wire [3:0] lane_press_g = lane_press & {4{run_live}};
 
-    lane_judge judge0 (
-        .clk(CLK100MHZ), .rst(rst_game),
-        .song_time_ms(song_time),
-        .note_valid(note_active),
-        .note_time_ms(32'(TEST_NOTE_TIME)),
-        .press(lane_press_g[0]),
-        .judge_valid(judge_valid), .judge(judge), .error_ms(error_ms)
-    );
+    // ---------- Notes and judgment (100 MHz domain) ----------
+    // Both paths produce the same signals: a serialized judge event stream and
+    // the on-screen note slots (lane l: bits [SLOTS*l +: SLOTS] of slot_valid).
+    wire                       judge_valid;
+    wire [1:0]                 judge;
+    wire signed [15:0]         error_ms;
+    wire [4*SLOTS-1:0]         slot_valid;
+    wire [4*SLOTS*11-1:0]      slot_y;
 
-    // Armed at song start, cleared when the note is resolved, the song ends,
-    // or the settings screen opens.
-    always_ff @(posedge CLK100MHZ) begin
-        if (rst_game || in_settings) begin
-            note_active <= 1'b0;
-            hit_done    <= 1'b0;
-        end else if (song_start) begin
-            note_active <= 1'b1;
-            hit_done    <= 1'b0;
-        end else if (results_active) begin
-            note_active <= 1'b0;
-        end else if (judge_valid) begin
-            note_active <= 1'b0;
-            if (judge != 2'd3) hit_done <= 1'b1;   // a hit removes the note
+    if (USE_CHART) begin : g_chart
+        chart_engine #(.S(SLOTS)) engine (
+            .clk(CLK100MHZ), .rst(rst_game), .restart(song_start),
+            .song_time_ms(song_time), .speed_level(speed_level),
+            .press(lane_press_g),
+            .judge_valid(judge_valid), .judge(judge), .error_ms(error_ms),
+            .slot_valid(slot_valid), .slot_y(slot_y)
+        );
+    end else begin : g_test
+        logic               nv;
+        logic [1:0]         nl;
+        logic signed [10:0] ny;
+        logic               note_active = 1'b0;
+        logic               hit_done    = 1'b0;
+        logic               jv;
+        logic [1:0]         jj;
+        logic signed [15:0] je;
+
+        single_note_scheduler #(.NOTE_TIME_MS(TEST_NOTE_TIME)) note_sched (
+            .clk(CLK100MHZ), .song_time_ms(song_time), .speed_level(speed_level),
+            .note_visible(nv), .note_lane(nl), .note_y(ny)
+        );
+
+        lane_judge judge0 (
+            .clk(CLK100MHZ), .rst(rst_game),
+            .song_time_ms(song_time),
+            .note_valid(note_active),
+            .note_time_ms(32'(TEST_NOTE_TIME)),
+            .press(lane_press_g[0]),
+            .judge_valid(jv), .judge(jj), .error_ms(je)
+        );
+
+        // Armed at song start, cleared when the note is resolved, the song ends,
+        // or the settings screen opens.
+        always_ff @(posedge CLK100MHZ) begin
+            if (rst_game || in_settings) begin
+                note_active <= 1'b0;
+                hit_done    <= 1'b0;
+            end else if (song_start) begin
+                note_active <= 1'b1;
+                hit_done    <= 1'b0;
+            end else if (results_active) begin
+                note_active <= 1'b0;
+            end else if (jv) begin
+                note_active <= 1'b0;
+                if (jj != 2'd3) hit_done <= 1'b1;   // a hit removes the note
+            end
         end
+
+        assign judge_valid = jv;
+        assign judge       = jj;
+        assign error_ms    = je;
+        assign slot_valid  = {{(4*SLOTS-1){1'b0}}, nv && !hit_done};
+        assign slot_y      = {{(4*SLOTS*11-11){1'b0}}, ny};
     end
 
     // Last result, held until the next start (0 = none)
@@ -261,9 +289,8 @@ module pulse4_top
         logic        waiting_key;
         logic        rejected;
         logic [1:0]  last_judge;
-        logic        note_visible;
-        logic [1:0]  note_lane;
-        logic [10:0] note_y;
+        logic [4*SLOTS-1:0]    slot_valid;
+        logic [4*SLOTS*11-1:0] slot_y;
     } view_t;
 
     view_t view_src, view_pix;
@@ -287,9 +314,8 @@ module pulse4_top
         view_src.waiting_key    = waiting_key;
         view_src.rejected       = rejected;
         view_src.last_judge     = last_judge;
-        view_src.note_visible   = nv && !hit_done;
-        view_src.note_lane      = nl;
-        view_src.note_y         = ny;
+        view_src.slot_valid     = slot_valid;
+        view_src.slot_y         = slot_y;
     end
 
     snapshot_cdc #(.W($bits(view_t))) view_cdc (
@@ -312,7 +338,7 @@ module pulse4_top
     wire        hud_vis      = !settings_pix && !res_pix;
     wire        text_vis     = !settings_pix && !res_pix;
 
-    // In settings, the note renderer draws a preview note in every lane
+    // In settings, a preview note is drawn in every lane
     wire       in_field = (sx >= FIELD_X) && (sx < FIELD_X + 4*LANE_W);
     logic [1:0] sx_lane;
     always_comb begin
@@ -323,18 +349,33 @@ module pulse4_top
     end
 
     // ---------- Note drawing ----------
-    logic        note_on;
-    logic [2:0]  note_alpha;
-    logic [11:0] note_rgb;
+    // Gameplay notes: every slot of the lane under the pixel
+    logic [2:0]  field_alpha;
+    logic [11:0] field_rgb;
+
+    note_field #(.S(SLOTS)) field (
+        .de(de), .sx(sx), .sy(sy),
+        .slot_valid(view_pix.slot_valid), .slot_y(view_pix.slot_y),
+        .skin(view_pix.skin),
+        .note_alpha(field_alpha), .note_rgb(field_rgb)
+    );
+
+    // Settings preview note
+    logic        prev_on;
+    logic [2:0]  prev_alpha;
+    logic [11:0] prev_rgb;
 
     note_renderer note_r (
         .de(de), .sx(sx), .sy(sy),
-        .note_visible(settings_pix ? in_field : view_pix.note_visible),
-        .note_lane(settings_pix ? sx_lane : view_pix.note_lane),
-        .note_y(settings_pix ? 11'(PREVIEW_Y) : view_pix.note_y),
+        .note_visible(settings_pix && in_field),
+        .note_lane(sx_lane),
+        .note_y(11'(PREVIEW_Y)),
         .skin(view_pix.skin),
-        .note_on(note_on), .note_alpha(note_alpha), .note_rgb(note_rgb)
+        .note_on(prev_on), .note_alpha(prev_alpha), .note_rgb(prev_rgb)
     );
+
+    wire [2:0]  note_alpha = settings_pix ? prev_alpha : field_alpha;
+    wire [11:0] note_rgb   = settings_pix ? prev_rgb   : field_rgb;
 
     // ---------- Playfield ----------
     logic [3:0] pf_r, pf_g, pf_b;
