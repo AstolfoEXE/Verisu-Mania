@@ -9,6 +9,10 @@
 // Controls (game): Enter starts / confirms, buttons U/D choose the song,
 // L/R the difficulty, BTNC opens settings from the select screen.
 //
+// Audio (game only, AUDIO_ENABLE = 1): the selected song is read from the QSPI
+// flash as raw unsigned 8-bit mono 16 kHz samples and played on the audio jack
+// from song time 0 until the song ends. Song n starts at 0x400000 + n * 0x400000.
+//
 // Display priority is settings > title/select/countdown > results > HUD >
 // judge text > note > playfield.
 
@@ -19,7 +23,8 @@ module pulse4_top
     parameter int PREROLL_MS           = 3000,   // also the countdown length
     parameter int TEST_NOTE_TIME       = -1,     // -1: real game; >= 0: single test note
     parameter int SONG_END_MS          = 12000,  // test mode only
-    parameter int SONG_LEN_OVERRIDE_MS = 0       // game: 0 = song_table length, else this (simulation)
+    parameter int SONG_LEN_OVERRIDE_MS = 0,      // game: 0 = song_table length, else this (simulation)
+    parameter bit AUDIO_ENABLE         = 1'b1    // game: play the song audio from flash
 ) (
     input  logic        CLK100MHZ,
     input  logic        PS2_CLK,
@@ -31,7 +36,12 @@ module pulse4_top
     output logic [3:0]  VGA_B,
     output logic        VGA_HS,
     output logic        VGA_VS,
-    output logic [15:0] LED
+    output logic [15:0] LED,
+
+    output logic        AUD_PWM,
+    output logic        AUD_SD,
+    output logic        QSPI_CSN,
+    inout  wire  [3:0]  QSPI_DQ
 );
 
     localparam bit USE_CHART = (TEST_NOTE_TIME < 0);
@@ -52,7 +62,7 @@ module pulse4_top
     logic        playing;          // notes can be hit
     logic        results_active;
     logic        bc_set;           // BTNC pulse that reaches the settings screen
-    logic [15:0] song_len_ms;
+    logic [31:0] song_len_ms;
     logic [63:0] song_bpm_str, diff_str;
 
     logic signed [31:0] song_time;
@@ -144,7 +154,7 @@ module pulse4_top
     if (USE_CHART) begin : g_flow
         logic [2:0]   st_d = 3'd0;
         logic         fsm_playing;
-        logic [15:0]  tbl_len, len_ms;
+        logic [31:0]  tbl_len, len_ms;
         logic [127:0] title_unused;
 
         song_table #(.ADDR_W(10)) u_songs (
@@ -154,7 +164,7 @@ module pulse4_top
             .base_addr(), .note_cnt()
         );
 
-        assign len_ms = (SONG_LEN_OVERRIDE_MS != 0) ? 16'(SONG_LEN_OVERRIDE_MS) : tbl_len;
+        assign len_ms = (SONG_LEN_OVERRIDE_MS != 0) ? 32'(SONG_LEN_OVERRIDE_MS) : tbl_len;
 
         // The countdown lasts PREROLL_MS, so song_time reaches 0 when playing starts
         game_fsm #(.CLK_HZ(100_000_000), .COUNTDOWN_MS(PREROLL_MS)) fsm (
@@ -163,7 +173,7 @@ module pulse4_top
             .btn_left_p(bl && !in_settings), .btn_right_p(br && !in_settings),
             .btn_enter_p(enter_press && !in_settings),
             .btn_settings_p(1'b0),
-            .song_finished(song_time >= $signed({16'd0, len_ms})),
+            .song_finished(song_time >= $signed(len_ms)),
             .state(flow_state), .sel_song(sel_song), .sel_diff(sel_diff),
             .countdown_sec(countdown_sec),
             .timer_rst(), .playing(fsm_playing)
@@ -205,7 +215,7 @@ module pulse4_top
         assign sel_song       = 2'd0;
         assign sel_diff       = 2'd1;
         assign countdown_sec  = 2'd3;
-        assign song_len_ms    = 16'd0;
+        assign song_len_ms    = 32'd0;
         assign song_bpm_str   = "120 BPM ";
         assign diff_str       = "NORMAL  ";
     end
@@ -216,6 +226,72 @@ module pulse4_top
         .start(song_start), .running(timer_run),
         .tick_ms(), .song_zero(song_zero), .song_time_ms(song_time)
     );
+
+    // ---------- Song audio from the QSPI flash ----------
+    if (USE_CHART && AUDIO_ENABLE) begin : g_audio
+        // Song n starts at 0x400000 + n * 0x400000 (4 MiB each, up to about 4 minutes)
+        wire [23:0] a_base = 24'h400000 + {sel_song, 22'd0};
+
+        // 16 kHz sample tick
+        logic [12:0] adiv  = 13'd0;
+        logic        atick = 1'b0;
+        always_ff @(posedge CLK100MHZ) begin
+            atick <= 1'b0;
+            if (adiv == 13'd6249) begin
+                adiv  <= 13'd0;
+                atick <= 1'b1;
+            end else begin
+                adiv <= adiv + 13'd1;
+            end
+        end
+
+        logic [7:0] fdata;
+        logic       fbusy, fopen, mosi;
+        logic       aud_on  = 1'b0;
+        logic       start_p = 1'b0;
+        logic       stop_p  = 1'b0;
+
+        wire next_p = atick && aud_on && fopen && !fbusy;
+        wire miso   = QSPI_DQ[1];
+
+        assign QSPI_DQ[0]   = mosi;
+        assign QSPI_DQ[1]   = 1'bz;
+        assign QSPI_DQ[3:2] = 2'b11;       // WP# and HOLD# stay high in single-bit mode
+
+        flash_audio_reader #(.DIV(2), .SIM(1'b0)) reader (
+            .clk(CLK100MHZ), .rst(rst_game),
+            .start(start_p), .addr(a_base), .stop(stop_p), .next(next_p),
+            .data(fdata), .busy(fbusy), .open_o(fopen),
+            .qspi_csn(QSPI_CSN), .qspi_mosi(mosi), .qspi_miso(miso),
+            .sck_sim()
+        );
+
+        // Start when the song clock reaches 0, stop when the run ends
+        always_ff @(posedge CLK100MHZ) begin
+            start_p <= 1'b0;
+            stop_p  <= 1'b0;
+            if (rst_game) begin
+                aud_on <= 1'b0;
+            end else if (!aud_on) begin
+                if (song_zero && timer_run) begin
+                    aud_on  <= 1'b1;
+                    start_p <= 1'b1;
+                end
+            end else if (!timer_run) begin
+                aud_on <= 1'b0;
+                stop_p <= 1'b1;
+            end
+        end
+
+        wire [7:0] a_sample = (aud_on && fopen) ? fdata : 8'd128;
+
+        pwm_audio pwm (.clk(CLK100MHZ), .sample(a_sample), .aud_pwm(AUD_PWM), .aud_sd(AUD_SD));
+    end else begin : g_audio
+        assign QSPI_CSN = 1'b1;
+        assign QSPI_DQ  = 4'bzzzz;
+        assign AUD_PWM  = 1'bz;
+        assign AUD_SD   = 1'b0;
+    end
 
     logic results_d = 1'b0;
     always_ff @(posedge CLK100MHZ) results_d <= results_active;
