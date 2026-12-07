@@ -1,23 +1,26 @@
 // Walks one lane's note list and judges one note at a time.
 // The pointer advances after every judgment (hit or miss).
+// PW is the pointer width: the demo chart needs AW bits, multi-song charts more.
 module lane_chart_player
     import chart_demo_pkg::*;
-(
+#(
+    parameter int PW = AW
+) (
     input  logic               clk,
     input  logic               rst,
     input  logic               restart,        // one-clock pulse: back to first note
     input  logic signed [31:0] song_time_ms,
     input  logic               press,          // lane_press pulse
 
-    output logic [AW-1:0]      rom_addr,
+    output logic [PW-1:0]      rom_addr,
     input  logic [19:0]        rom_data,       // valid one clock after rom_addr
 
     output logic               judge_valid,
     output logic [1:0]         judge,          // 1 = Perfect, 2 = Good, 3 = Miss
     output logic signed [15:0] error_ms,
-    output logic [AW-1:0]      cur_idx         // index of the note being judged
+    output logic [PW-1:0]      cur_idx         // index of the note being judged
 );
-    logic [AW-1:0] ptr = '0;
+    logic [PW-1:0] ptr = '0;
     wire           note_valid = (rom_data != CHART_END);
 
     lane_judge u_judge (

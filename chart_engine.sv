@@ -1,10 +1,17 @@
 // Chart playback for all four lanes: ROM, player + judge, and painter per lane,
 // plus the serializer that merges their judgments into one event stream.
 // Everything runs in the 100 MHz domain.
+//
+// MULTI = 0 plays the hand-written demo chart (song_base / song_count unused).
+// MULTI = 1 plays the chart found at song_base / song_count in chart_data_pkg;
+// lane l uses bits [ADDR_W*l +: ADDR_W] of both buses. Keep them stable while
+// a song is running and give chart_base() / chart_count() of the selected
+// slot (song * 3 + difficulty).
 module chart_engine
-    import chart_demo_pkg::*;
+    import chart_data_pkg::*;
 #(
-    parameter int S = 8                       // on-screen note slots per lane
+    parameter int S     = 8,                  // on-screen note slots per lane
+    parameter bit MULTI = 1'b0
 ) (
     input  logic               clk,
     input  logic               rst,
@@ -12,6 +19,9 @@ module chart_engine
     input  logic signed [31:0] song_time_ms,
     input  logic [2:0]         speed_level,
     input  logic [3:0]         press,         // lane press pulses (already gated)
+
+    input  logic [4*ADDR_W-1:0] song_base,    // first address of the chart, per lane
+    input  logic [4*ADDR_W-1:0] song_count,   // notes of the chart, per lane
 
     output logic               judge_valid,   // serialized, one event per clock
     output logic [1:0]         judge,
@@ -25,30 +35,42 @@ module chart_engine
     logic [63:0] je;
 
     for (genvar l = 0; l < 4; l++) begin : g_lane
-        logic [AW-1:0] addr_a, addr_b, idx;
-        logic [19:0]   data_a, data_b;
+        logic [ADDR_W-1:0] base_l, count_l;
+        logic [ADDR_W-1:0] pptr, addr_a, addr_b, idx;
+        logic [19:0]       data_a, data_b, pdata;
+        logic              ok_q;
 
-        chart_rom #(.LANE(l)) rom (
+        assign base_l  = MULTI ? song_base[ADDR_W*l +: ADDR_W]  : '0;
+        assign count_l = MULTI ? song_count[ADDR_W*l +: ADDR_W] : ADDR_W'(chart_demo_pkg::MAXN);
+
+        chart_rom #(.LANE(l), .DEMO(!MULTI)) rom (
             .clk(clk),
             .addr_a(addr_a), .data_a(data_a),
             .addr_b(addr_b), .data_b(data_b)
         );
 
-        lane_chart_player player (
+        // The player sees the end marker once it has passed the last note of
+        // this chart, so it never reads into the next chart.
+        assign addr_a = base_l + pptr;
+        always_ff @(posedge clk) ok_q <= (pptr < count_l);
+        assign pdata = ok_q ? data_a : chart_demo_pkg::CHART_END;
+
+        lane_chart_player #(.PW(ADDR_W)) player (
             .clk(clk), .rst(rst), .restart(restart),
             .song_time_ms(song_time_ms),
             .press(press[l]),
-            .rom_addr(addr_a), .rom_data(data_a),
+            .rom_addr(pptr), .rom_data(pdata),
             .judge_valid(jv[l]),
             .judge(jj[2*l +: 2]),
             .error_ms(je[16*l +: 16]),
             .cur_idx(idx)
         );
 
-        lane_painter #(.S(S)) painter (
+        lane_painter #(.S(S), .PW(ADDR_W)) painter (
             .clk(clk), .rst(rst), .restart(restart),
             .song_time_ms(song_time_ms),
             .speed_level(speed_level),
+            .base(base_l), .count(count_l),
             .hit(jv[l] && (jj[2*l +: 2] != 2'd3)),
             .hit_idx(idx),
             .rom_addr(addr_b), .rom_data(data_b),

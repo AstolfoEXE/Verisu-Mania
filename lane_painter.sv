@@ -5,12 +5,15 @@
 // time and TAIL_MS after the hit time) and where its center is. Notes that
 // were hit are hidden; missed notes keep falling until the tail ends.
 // Slot k always shows list entry head + k, so the slots stay in time order.
+//
+// The chart of the selected song starts at memory address `base` and has
+// `count` notes; indexes below are relative to the start of that chart.
 module lane_painter
     import pulse4_pkg::*;
-    import chart_demo_pkg::*;
 #(
     parameter int S       = 8,      // notes tracked per lane
-    parameter int TAIL_MS = 300     // keep drawing a note this long after its time
+    parameter int TAIL_MS = 300,    // keep drawing a note this long after its time
+    parameter int PW      = 10      // index / address width
 ) (
     input  logic               clk,
     input  logic               rst,
@@ -18,16 +21,20 @@ module lane_painter
     input  logic signed [31:0] song_time_ms,
     input  logic [2:0]         speed_level,   // see pulse4_pkg::approach_ms
 
-    input  logic               hit,           // a note was hit (Perfect or Good)
-    input  logic [AW-1:0]      hit_idx,       // list index of that note
+    input  logic [PW-1:0]      base,          // first memory address of this chart
+    input  logic [PW-1:0]      count,         // notes in this chart for this lane
 
-    output logic [AW-1:0]      rom_addr,      // chart ROM port B
+    input  logic               hit,           // a note was hit (Perfect or Good)
+    input  logic [PW-1:0]      hit_idx,       // chart-relative index of that note
+
+    output logic [PW-1:0]      rom_addr,      // chart ROM port B
     input  logic [19:0]        rom_data,      // valid one clock after rom_addr
 
     output logic [S-1:0]       slot_valid,
     output logic [S*11-1:0]    slot_y         // 11-bit signed note centers
 );
-    localparam int TRAVEL = HIT_C + NOTE_H/2;     // spawn center = -NOTE_H/2
+    localparam logic [19:0] CHART_END = 20'hFFFFF;   // also ends the demo chart
+    localparam int TRAVEL = HIT_C + NOTE_H/2;        // spawn center = -NOTE_H/2
 
     // Q16 pixels per ms for one approach time (same table as the scheduler)
     function automatic int q16(input int t);
@@ -56,20 +63,20 @@ module lane_painter
 
     logic [1:0]       st;
     logic [3:0]       k;                     // slot being worked on
-    logic [AW+1:0]    head;                  // first list entry still on screen
+    logic [PW+1:0]    head;                  // first chart entry still on screen
     logic             adv;                   // entry at head has expired
-    logic [MAXN-1:0]  hit_bits;              // notes that were hit
+    logic [(1<<PW)-1:0] hit_bits;            // notes that were hit
     logic [S-1:0]     w_valid;
     logic [S*11-1:0]  w_y;
     logic signed [31:0] e_dt;
     logic             e_ok;
 
-    wire [AW+1:0] idx     = head + k;
-    wire          in_list = (idx < MAXN);
+    wire [PW+1:0] idx     = head + k;
+    wire          in_list = (idx < count);
     wire          is_end  = (rom_data == CHART_END);
     wire signed [31:0] dt_now = $signed({12'd0, rom_data}) - song_time_ms;
 
-    assign rom_addr = idx[AW-1:0];
+    assign rom_addr = base + idx[PW-1:0];
 
     logic signed [31:0] prod;
     always_comb prod = $signed(e_dt[12:0]) * speed;
@@ -97,7 +104,7 @@ module lane_painter
                     e_dt <= dt_now;
                     e_ok <= in_list && !is_end &&
                             (dt_now <= approach) && (dt_now >= -TAIL_MS) &&
-                            !hit_bits[idx[AW-1:0]];
+                            !hit_bits[idx[PW-1:0]];
                     if (k == 4'd0)
                         adv <= in_list && !is_end && (dt_now < -TAIL_MS);
                     st <= ST_CALC;
@@ -117,7 +124,7 @@ module lane_painter
                 ST_COPY: begin
                     slot_valid <= w_valid;
                     slot_y     <= w_y;
-                    head       <= head + {{(AW+1){1'b0}}, adv};
+                    head       <= head + {{(PW+1){1'b0}}, adv};
                     adv        <= 1'b0;
                     k          <= 4'd0;
                     st         <= ST_ADDR;
