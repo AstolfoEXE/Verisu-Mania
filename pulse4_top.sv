@@ -1,5 +1,5 @@
 // Verisu Mania - top level
-// Title, song select, countdown, play, results, settings.
+// Title, song select, countdown, play, pause, results, settings.
 //
 // TEST_NOTE_TIME < 0 (the default) is the real game: game_fsm owns the screen
 // flow and chart_engine plays the chart of the selected song and difficulty.
@@ -8,12 +8,16 @@
 //
 // Controls (game): Enter starts / confirms, buttons U/D choose the song,
 // L/R the difficulty, BTNC opens settings from the select screen.
+// Esc pauses while playing (Enter or Esc continues after a 3 s countdown),
+// Backspace quits to the song select from the pause screen; Esc on the song
+// select goes back to the title.
 //
 // Audio (game only, AUDIO_ENABLE = 1): the selected song is read from the QSPI
 // flash as raw unsigned 8-bit mono 16 kHz samples and played on the audio jack
 // from song time 0 until the song ends. Song n starts at 0x400000 + n * 0x400000.
+// After a pause the audio restarts at the paused position (16 samples per ms).
 //
-// Display priority is settings > title/select/countdown > results > HUD >
+// Display priority is settings > title/select/countdown/pause > results > HUD >
 // judge text > note > playfield.
 
 module pulse4_top
@@ -53,11 +57,14 @@ module pulse4_top
     localparam logic [2:0] ST_COUNTDOWN = 3'd3;
     localparam logic [2:0] ST_PLAYING   = 3'd4;
     localparam logic [2:0] ST_RESULTS   = 3'd5;
+    localparam logic [2:0] ST_PAUSED    = 3'd6;
+    localparam logic [2:0] ST_RESUME    = 3'd7;
 
     // Screen flow signals, driven by the g_flow block below
     logic [2:0]  flow_state;
     logic [1:0]  sel_song, sel_diff, countdown_sec;
     logic        song_start;       // one clock: a new run begins
+    logic        resume_go;        // one clock: play continues after a pause
     logic        timer_run, timer_clr;
     logic        playing;          // notes can be hit
     logic        results_active;
@@ -110,6 +117,32 @@ module pulse4_top
         .enter_down(enter_down), .enter_press(enter_press),
         .rx_error(kb_error)
     );
+
+    // Esc (pause / back) and Backspace (quit): one pulse per key press, key
+    // repeat is ignored until the key is released
+    logic esc_p = 1'b0, bks_p = 1'b0;
+    logic esc_hold = 1'b0, bks_hold = 1'b0;
+
+    always_ff @(posedge CLK100MHZ) begin
+        esc_p <= 1'b0;
+        bks_p <= 1'b0;
+        if (ev_valid && !ev_ext) begin
+            if (ev_code == 8'h76) begin
+                if (ev_break)         esc_hold <= 1'b0;
+                else if (!esc_hold) begin
+                    esc_hold <= 1'b1;
+                    esc_p    <= 1'b1;
+                end
+            end
+            if (ev_code == 8'h66) begin
+                if (ev_break)         bks_hold <= 1'b0;
+                else if (!bks_hold) begin
+                    bks_hold <= 1'b1;
+                    bks_p    <= 1'b1;
+                end
+            end
+        end
+    end
 
     // ---------- Buttons and settings (100 MHz domain) ----------
     logic bu, bd, bl, br, bc;
@@ -173,6 +206,8 @@ module pulse4_top
             .btn_left_p(bl && !in_settings), .btn_right_p(br && !in_settings),
             .btn_enter_p(enter_press && !in_settings),
             .btn_settings_p(1'b0),
+            .btn_pause_p(esc_p && !in_settings),
+            .btn_back_p(bks_p && !in_settings),
             .song_finished(song_time >= $signed(len_ms)),
             .state(flow_state), .sel_song(sel_song), .sel_diff(sel_diff),
             .countdown_sec(countdown_sec),
@@ -182,6 +217,7 @@ module pulse4_top
         always_ff @(posedge CLK100MHZ) st_d <= flow_state;
 
         assign song_start     = (flow_state == ST_COUNTDOWN) && (st_d != ST_COUNTDOWN);
+        assign resume_go      = (flow_state == ST_PLAYING) && (st_d == ST_RESUME);
         assign timer_run      = (flow_state == ST_COUNTDOWN) || (flow_state == ST_PLAYING);
         assign timer_clr      = rst_game || (flow_state == ST_TITLE) || (flow_state == ST_SELECT);
         assign playing        = fsm_playing;
@@ -206,6 +242,7 @@ module pulse4_top
         end
 
         assign song_start     = enter_press && !in_settings;
+        assign resume_go      = 1'b0;
         assign timer_run      = pl;
         assign timer_clr      = rst_game || in_settings;
         assign playing        = pl;
@@ -245,11 +282,15 @@ module pulse4_top
             end
         end
 
-        logic [7:0] fdata;
-        logic       fbusy, fopen, mosi;
-        logic       aud_on  = 1'b0;
-        logic       start_p = 1'b0;
-        logic       stop_p  = 1'b0;
+        logic [7:0]  fdata;
+        logic        fbusy, fopen, mosi;
+        logic        aud_on  = 1'b0;
+        logic        start_p = 1'b0;
+        logic        stop_p  = 1'b0;
+        logic [23:0] a_addr  = 24'h400000;
+
+        // Song time to a sample offset: 16 samples per millisecond
+        wire [19:0] t_pos = song_time[31] ? 20'd0 : song_time[19:0];
 
         wire next_p = atick && aud_on && fopen && !fbusy;
         wire miso   = QSPI_DQ[1];
@@ -260,22 +301,24 @@ module pulse4_top
 
         flash_audio_reader #(.DIV(2), .SIM(1'b0)) reader (
             .clk(CLK100MHZ), .rst(rst_game),
-            .start(start_p), .addr(a_base), .stop(stop_p), .next(next_p),
+            .start(start_p), .addr(a_addr), .stop(stop_p), .next(next_p),
             .data(fdata), .busy(fbusy), .open_o(fopen),
             .qspi_csn(QSPI_CSN), .qspi_mosi(mosi), .qspi_miso(miso),
             .sck_sim()
         );
 
-        // Start when the song clock reaches 0, stop when the run ends
+        // Start when the song clock reaches 0 or play continues after a pause,
+        // stop when the clock stops (pause, results, back to the menu)
         always_ff @(posedge CLK100MHZ) begin
             start_p <= 1'b0;
             stop_p  <= 1'b0;
             if (rst_game) begin
                 aud_on <= 1'b0;
             end else if (!aud_on) begin
-                if (song_zero && timer_run) begin
+                if ((song_zero && timer_run) || resume_go) begin
                     aud_on  <= 1'b1;
                     start_p <= 1'b1;
+                    a_addr  <= a_base + {t_pos, 4'b0000};
                 end
             end else if (!timer_run) begin
                 aud_on <= 1'b0;
@@ -621,7 +664,7 @@ module pulse4_top
         .panel(menu_panel), .on(menu_on), .rgb(menu_rgb)
     );
 
-    // ---------- Title, song select and countdown screens ----------
+    // ---------- Title, song select, countdown and pause screens ----------
     logic        scr_en;
     logic [11:0] scr_rgb;
 
@@ -650,7 +693,7 @@ module pulse4_top
     end
 
     // ---------- Mixing ----------
-    // settings > title/select/countdown > results > HUD > judge text > note > playfield
+    // settings > title/select/countdown/pause > results > HUD > judge text > note > playfield
     wire [11:0] pf_rgb   = {pf_r, pf_g, pf_b};
     wire [11:0] game_rgb = blend12(note_rgb, pf_rgb, int'(note_alpha));
     wire        menu_vis = de && settings_pix && menu_panel;

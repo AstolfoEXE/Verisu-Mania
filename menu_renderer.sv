@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-// Title, song select and countdown screens.
+// Title, song select, countdown and pause screens.
 // Uses text_line (N, sx, sy, x0, y0, chars, on).
 module menu_renderer (
     input  logic [9:0]   x,
@@ -21,10 +21,13 @@ module menu_renderer (
     localparam logic [2:0] ST_TITLE     = 3'd0;
     localparam logic [2:0] ST_SELECT    = 3'd1;
     localparam logic [2:0] ST_COUNTDOWN = 3'd3;
+    localparam logic [2:0] ST_PAUSED    = 3'd6;
+    localparam logic [2:0] ST_RESUME    = 3'd7;
 
     logic px_title, px_prompt;
-    logic px_hdr, px_s0, px_s1, px_s2, px_diff, px_bpm, px_hint1, px_hint2;
+    logic px_hdr, px_s0, px_s1, px_s2, px_diff, px_bpm, px_hint1, px_hint2, px_hint3;
     logic px_cd;
+    logic px_pt, px_p1, px_p2;
 
     // --- TITLE SCREEN ---
     text_line #(.N(12), .SCALE(4)) u_title (
@@ -51,7 +54,7 @@ module menu_renderer (
 
     text_line #(.N(18), .SCALE(2)) u_song1 (
         .sx(x), .sy(y), .x0(10'd160), .y0(10'd170),
-        .chars(sel_song == 2'd1 ? "> CYBER DRIFT     " : "  CYBER DRIFT     "),
+        .chars(sel_song == 2'd1 ? "> BLACK KNIGHT    " : "  BLACK KNIGHT    "),
         .on(px_s1)
     );
 
@@ -81,7 +84,12 @@ module menu_renderer (
         .chars("ENTER: PLAY  C: SETTINGS"), .on(px_hint2)
     );
 
-    // --- COUNTDOWN OVERLAY ---
+    text_line #(.N(9), .SCALE(1)) u_nav_hint3 (
+        .sx(x), .sy(y), .x0(10'd284), .y0(10'd400),
+        .chars("ESC: BACK"), .on(px_hint3)
+    );
+
+    // --- COUNTDOWN OVERLAY (start and resume) ---
     logic [7:0] cd_char;
     always_comb begin
         case (countdown_sec)
@@ -97,6 +105,22 @@ module menu_renderer (
         .chars(cd_char), .on(px_cd)
     );
 
+    // --- PAUSE PANEL ---
+    text_line #(.N(6), .SCALE(3)) u_pause_title (
+        .sx(x), .sy(y), .x0(10'd248), .y0(10'd170),
+        .chars("PAUSED"), .on(px_pt)
+    );
+
+    text_line #(.N(20), .SCALE(2)) u_pause_l1 (
+        .sx(x), .sy(y), .x0(10'd160), .y0(10'd240),
+        .chars("ENTER/ESC: CONTINUE"), .on(px_p1)
+    );
+
+    text_line #(.N(18), .SCALE(2)) u_pause_l2 (
+        .sx(x), .sy(y), .x0(10'd176), .y0(10'd280),
+        .chars("BKSP: QUIT TO MENU"), .on(px_p2)
+    );
+
     // --- COLOR SELECTION ---
     logic [11:0] diff_color;
     always_comb begin
@@ -107,6 +131,8 @@ module menu_renderer (
             default: diff_color = 12'hFFF;
         endcase
     end
+
+    wire in_pause_box = (x >= 10'd140) && (x <= 10'd500) && (y >= 10'd150) && (y <= 10'd330);
 
     always_comb begin
         menu_pixel_en = 1'b0;
@@ -130,11 +156,17 @@ module menu_renderer (
             else if (px_s0 || px_s1 || px_s2) menu_rgb = 12'hFFF;
             else if (px_diff)                 menu_rgb = diff_color;
             else if (px_bpm)                  menu_rgb = 12'hAAA;
-            else if (px_hint1 || px_hint2)    menu_rgb = 12'h88A;
-        end else if (game_state == ST_COUNTDOWN) begin
+            else if (px_hint1 || px_hint2 || px_hint3) menu_rgb = 12'h88A;
+        end else if (game_state == ST_COUNTDOWN || game_state == ST_RESUME) begin
             if (px_cd) begin
                 menu_pixel_en = 1'b1;
                 menu_rgb      = 12'hFF0;
+            end
+        end else if (game_state == ST_PAUSED) begin
+            if (in_pause_box) begin
+                menu_pixel_en = 1'b1;
+                if (px_pt)                menu_rgb = 12'hFF4;
+                else if (px_p1 || px_p2)  menu_rgb = 12'hFFF;
             end
         end
     end

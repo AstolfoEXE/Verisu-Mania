@@ -2,7 +2,7 @@
 
 module game_fsm #(
     parameter int CLK_HZ       = 100_000_000,
-    parameter int COUNTDOWN_MS = 3000
+    parameter int COUNTDOWN_MS = 3000       // start countdown and resume countdown
 )(
     input  logic        clk,
     input  logic        rst,
@@ -14,13 +14,15 @@ module game_fsm #(
     input  logic        btn_right_p,
     input  logic        btn_enter_p,     // BTNC or Keyboard Enter pulse
     input  logic        btn_settings_p,  // Reserved hook for Phase 5
+    input  logic        btn_pause_p,     // Esc: pause / resume / back
+    input  logic        btn_back_p,      // Backspace: quit to menu / back
     input  logic        song_finished,   // High when song_time_ms >= song_len_ms
 
     // Game state & selections
     output logic [2:0]  state,
     output logic [1:0]  sel_song,        // 0..2 (3 built-in songs)
     output logic [1:0]  sel_diff,        // 0: Easy, 1: Normal, 2: Hard
-    output logic [1:0]  countdown_sec,   // 3, 2, 1 during ST_COUNTDOWN
+    output logic [1:0]  countdown_sec,   // 3, 2, 1 during ST_COUNTDOWN / ST_RESUME
 
     // Datapath control signals
     output logic        timer_rst,       // Resets song_timer, chart players, and score
@@ -33,12 +35,16 @@ module game_fsm #(
     localparam logic [2:0] ST_COUNTDOWN = 3'd3;
     localparam logic [2:0] ST_PLAYING   = 3'd4;
     localparam logic [2:0] ST_RESULTS   = 3'd5;
+    localparam logic [2:0] ST_PAUSED    = 3'd6;
+    localparam logic [2:0] ST_RESUME    = 3'd7;   // countdown after a pause
 
     localparam int MS_TICKS = CLK_HZ / 1000;
 
     logic [2:0]  next_state;
     logic [16:0] ms_div;
     logic [11:0] cd_ms_cnt;
+
+    wire counting = (state == ST_COUNTDOWN) || (state == ST_RESUME);
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -63,8 +69,8 @@ module game_fsm #(
                     sel_diff <= (sel_diff == 2'd2) ? 2'd0 : (sel_diff + 2'd1);
             end
 
-            // 3-Second Countdown Timer
-            if (state == ST_COUNTDOWN) begin
+            // 3-second countdown timer (start and resume)
+            if (counting) begin
                 if (ms_div == MS_TICKS - 1) begin
                     ms_div <= '0;
                     if (cd_ms_cnt < COUNTDOWN_MS)
@@ -100,6 +106,8 @@ module game_fsm #(
                     next_state = ST_COUNTDOWN;
                 else if (btn_settings_p)
                     next_state = ST_SETTINGS;
+                else if (btn_back_p || btn_pause_p)
+                    next_state = ST_TITLE;
             end
 
             ST_SETTINGS: begin
@@ -108,17 +116,37 @@ module game_fsm #(
             end
 
             ST_COUNTDOWN: begin
-                if (cd_ms_cnt >= COUNTDOWN_MS)
+                if (btn_back_p)
+                    next_state = ST_SELECT;
+                else if (cd_ms_cnt >= COUNTDOWN_MS)
                     next_state = ST_PLAYING;
             end
 
             ST_PLAYING: begin
                 if (song_finished)
                     next_state = ST_RESULTS;
+                else if (btn_pause_p)
+                    next_state = ST_PAUSED;
+            end
+
+            ST_PAUSED: begin
+                if (btn_enter_p || btn_pause_p)
+                    next_state = ST_RESUME;
+                else if (btn_back_p)
+                    next_state = ST_SELECT;
+            end
+
+            ST_RESUME: begin
+                if (btn_pause_p)
+                    next_state = ST_PAUSED;
+                else if (btn_back_p)
+                    next_state = ST_SELECT;
+                else if (cd_ms_cnt >= COUNTDOWN_MS)
+                    next_state = ST_PLAYING;
             end
 
             ST_RESULTS: begin
-                if (btn_enter_p)
+                if (btn_enter_p || btn_back_p || btn_pause_p)
                     next_state = ST_SELECT;
             end
 
