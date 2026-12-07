@@ -1,5 +1,7 @@
 `timescale 1ns / 1ps
 
+// Title, song select and countdown screens.
+// Uses text_line (N, sx, sy, x0, y0, chars, on).
 module menu_renderer (
     input  logic [9:0]   x,
     input  logic [9:0]   y,
@@ -21,57 +23,62 @@ module menu_renderer (
     localparam logic [2:0] ST_COUNTDOWN = 3'd3;
 
     logic px_title, px_prompt;
-    logic px_hdr, px_s0, px_s1, px_s2, px_diff, px_bpm, px_hint;
+    logic px_hdr, px_s0, px_s1, px_s2, px_diff, px_bpm, px_hint1, px_hint2;
     logic px_cd;
 
     // --- TITLE SCREEN ---
-    text_line #(.LEN(12), .SCALE(3)) u_title (
-        .x(x), .y(y), .org_x(10'd176), .org_y(10'd160),
-        .str("VERISU MANIA"), .pixel_on(px_title)
+    text_line #(.N(12), .SCALE(4)) u_title (
+        .sx(x), .sy(y), .x0(10'd64), .y0(10'd160),
+        .chars("VERISU MANIA"), .on(px_title)
     );
 
-    text_line #(.LEN(20), .SCALE(2)) u_start_prompt (
-        .x(x), .y(y), .org_x(10'd160), .org_y(10'd280),
-        .str("PRESS ENTER TO START"), .pixel_on(px_prompt)
+    text_line #(.N(20), .SCALE(2)) u_start_prompt (
+        .sx(x), .sy(y), .x0(10'd160), .y0(10'd280),
+        .chars("PRESS ENTER TO START"), .on(px_prompt)
     );
 
     // --- SONG SELECT SCREEN ---
-    text_line #(.LEN(11), .SCALE(2)) u_sel_hdr (
-        .x(x), .y(y), .org_x(10'd232), .org_y(10'd60),
-        .str("SELECT SONG"), .pixel_on(px_hdr)
+    text_line #(.N(11), .SCALE(2)) u_sel_hdr (
+        .sx(x), .sy(y), .x0(10'd232), .y0(10'd60),
+        .chars("SELECT SONG"), .on(px_hdr)
     );
 
-    text_line #(.LEN(18), .SCALE(2)) u_song0 (
-        .x(x), .y(y), .org_x(10'd160), .org_y(10'd130),
-        .str(sel_song == 2'd0 ? "> TUTORIAL PULSE  " : "  TUTORIAL PULSE  "),
-        .pixel_on(px_s0)
+    text_line #(.N(18), .SCALE(2)) u_song0 (
+        .sx(x), .sy(y), .x0(10'd160), .y0(10'd130),
+        .chars(sel_song == 2'd0 ? "> TUTORIAL PULSE  " : "  TUTORIAL PULSE  "),
+        .on(px_s0)
     );
 
-    text_line #(.LEN(18), .SCALE(2)) u_song1 (
-        .x(x), .y(y), .org_x(10'd160), .org_y(10'd170),
-        .str(sel_song == 2'd1 ? "> CYBER DRIFT     " : "  CYBER DRIFT     "),
-        .pixel_on(px_s1)
+    text_line #(.N(18), .SCALE(2)) u_song1 (
+        .sx(x), .sy(y), .x0(10'd160), .y0(10'd170),
+        .chars(sel_song == 2'd1 ? "> CYBER DRIFT     " : "  CYBER DRIFT     "),
+        .on(px_s1)
     );
 
-    text_line #(.LEN(18), .SCALE(2)) u_song2 (
-        .x(x), .y(y), .org_x(10'd160), .org_y(10'd210),
-        .str(sel_song == 2'd2 ? "> OVERDRIVE       " : "  OVERDRIVE       "),
-        .pixel_on(px_s2)
+    text_line #(.N(18), .SCALE(2)) u_song2 (
+        .sx(x), .sy(y), .x0(10'd160), .y0(10'd210),
+        .chars(sel_song == 2'd2 ? "> OVERDRIVE       " : "  OVERDRIVE       "),
+        .on(px_s2)
     );
 
-    text_line #(.LEN(8), .SCALE(2)) u_diff_val (
-        .x(x), .y(y), .org_x(10'd192), .org_y(10'd280),
-        .str(diff_str), .pixel_on(px_diff)
+    text_line #(.N(8), .SCALE(2)) u_diff_val (
+        .sx(x), .sy(y), .x0(10'd192), .y0(10'd280),
+        .chars(diff_str), .on(px_diff)
     );
 
-    text_line #(.LEN(8), .SCALE(2)) u_bpm_val (
-        .x(x), .y(y), .org_x(10'd352), .org_y(10'd280),
-        .str(song_bpm_str), .pixel_on(px_bpm)
+    text_line #(.N(8), .SCALE(2)) u_bpm_val (
+        .sx(x), .sy(y), .x0(10'd352), .y0(10'd280),
+        .chars(song_bpm_str), .on(px_bpm)
     );
 
-    text_line #(.LEN(26), .SCALE(1)) u_nav_hint (
-        .x(x), .y(y), .org_x(10'd216), .org_y(10'd380),
-        .str("U/D: SONG  L/R: DIFF  C: GO"), .pixel_on(px_hint)
+    text_line #(.N(20), .SCALE(1)) u_nav_hint1 (
+        .sx(x), .sy(y), .x0(10'd240), .y0(10'd360),
+        .chars("U/D: SONG  L/R: DIFF"), .on(px_hint1)
+    );
+
+    text_line #(.N(24), .SCALE(1)) u_nav_hint2 (
+        .sx(x), .sy(y), .x0(10'd224), .y0(10'd380),
+        .chars("ENTER: PLAY  C: SETTINGS"), .on(px_hint2)
     );
 
     // --- COUNTDOWN OVERLAY ---
@@ -85,9 +92,9 @@ module menu_renderer (
         endcase
     end
 
-    text_line #(.LEN(1), .SCALE(4)) u_cd_digit (
-        .x(x), .y(y), .org_x(10'd304), .org_y(10'd200),
-        .str(cd_char), .pixel_on(px_cd)
+    text_line #(.N(1), .SCALE(4)) u_cd_digit (
+        .sx(x), .sy(y), .x0(10'd304), .y0(10'd200),
+        .chars(cd_char), .on(px_cd)
     );
 
     // --- COLOR SELECTION ---
@@ -123,7 +130,7 @@ module menu_renderer (
             else if (px_s0 || px_s1 || px_s2) menu_rgb = 12'hFFF;
             else if (px_diff)                 menu_rgb = diff_color;
             else if (px_bpm)                  menu_rgb = 12'hAAA;
-            else if (px_hint)                 menu_rgb = 12'h88A;
+            else if (px_hint1 || px_hint2)    menu_rgb = 12'h88A;
         end else if (game_state == ST_COUNTDOWN) begin
             if (px_cd) begin
                 menu_pixel_en = 1'b1;

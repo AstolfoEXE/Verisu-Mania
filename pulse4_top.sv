@@ -1,19 +1,25 @@
 // Verisu Mania - top level
-// Chart playback, scoring, HUD, results and settings.
+// Title, song select, countdown, play, results, settings.
 //
-// TEST_NOTE_TIME < 0 (the default) plays the chart through chart_engine.
-// A non-negative TEST_NOTE_TIME keeps the old single test note on lane 0 at
-// that time, which the short testbenches use.
+// TEST_NOTE_TIME < 0 (the default) is the real game: game_fsm owns the screen
+// flow and chart_engine plays the chart of the selected song and difficulty.
+// A non-negative TEST_NOTE_TIME keeps the old short flow for the testbenches:
+// Enter starts, BTNC opens settings, one test note on lane 0 at that time.
 //
-// Display priority is settings > results > HUD > judge text > note > playfield.
+// Controls (game): Enter starts / confirms, buttons U/D choose the song,
+// L/R the difficulty, BTNC opens settings from the select screen.
+//
+// Display priority is settings > title/select/countdown > results > HUD >
+// judge text > note > playfield.
 
 module pulse4_top
     import pulse4_pkg::*;
     import shape_pkg::*;
 #(
-    parameter int PREROLL_MS     = 3000,
-    parameter int TEST_NOTE_TIME = -1,      // -1: play the chart; >= 0: single test note
-    parameter int SONG_END_MS    = 12000    // end of the placeholder song
+    parameter int PREROLL_MS           = 3000,   // also the countdown length
+    parameter int TEST_NOTE_TIME       = -1,     // -1: real game; >= 0: single test note
+    parameter int SONG_END_MS          = 12000,  // test mode only
+    parameter int SONG_LEN_OVERRIDE_MS = 0       // game: 0 = song_table length, else this (simulation)
 ) (
     input  logic        CLK100MHZ,
     input  logic        PS2_CLK,
@@ -30,6 +36,27 @@ module pulse4_top
 
     localparam bit USE_CHART = (TEST_NOTE_TIME < 0);
     localparam int SLOTS     = 8;              // on-screen notes tracked per lane
+
+    // game_fsm states
+    localparam logic [2:0] ST_TITLE     = 3'd0;
+    localparam logic [2:0] ST_SELECT    = 3'd1;
+    localparam logic [2:0] ST_COUNTDOWN = 3'd3;
+    localparam logic [2:0] ST_PLAYING   = 3'd4;
+    localparam logic [2:0] ST_RESULTS   = 3'd5;
+
+    // Screen flow signals, driven by the g_flow block below
+    logic [2:0]  flow_state;
+    logic [1:0]  sel_song, sel_diff, countdown_sec;
+    logic        song_start;       // one clock: a new run begins
+    logic        timer_run, timer_clr;
+    logic        playing;          // notes can be hit
+    logic        results_active;
+    logic        bc_set;           // BTNC pulse that reaches the settings screen
+    logic [15:0] song_len_ms;
+    logic [63:0] song_bpm_str, diff_str;
+
+    logic signed [31:0] song_time;
+    logic               song_zero;
 
     // ---------- Pixel clock ----------
     logic clk_pix, clk_locked;
@@ -74,7 +101,7 @@ module pulse4_top
         .rx_error(kb_error)
     );
 
-    // ---------- Settings (100 MHz domain) ----------
+    // ---------- Buttons and settings (100 MHz domain) ----------
     logic bu, bd, bl, br, bc;
     button_conditioner b_u (.clk(CLK100MHZ), .rst(rst_game), .btn(BTNU), .pulse(bu));
     button_conditioner b_d (.clk(CLK100MHZ), .rst(rst_game), .btn(BTND), .pulse(bd));
@@ -89,16 +116,13 @@ module pulse4_top
     // rst_game is power-on only, so settings survive song restarts
     settings_store settings (
         .clk(CLK100MHZ), .rst(rst_game),
-        .btn_up(bu), .btn_down(bd), .btn_left(bl), .btn_right(br), .btn_center(bc),
+        .btn_up(bu), .btn_down(bd), .btn_left(bl), .btn_right(br), .btn_center(bc_set),
         .ev_valid(ev_valid), .ev_code(ev_code),
         .ev_ext(ev_ext), .ev_break(ev_break),
         .open(in_settings), .menu_row(menu_row),
         .speed_level(speed_level), .skin(skin), .keybinds(keybinds),
         .waiting_key(waiting_key), .rejected(rejected)
     );
-
-    // Enter starts or restarts a run, but never while the settings screen is open
-    wire song_start = enter_press && !in_settings;
 
     // ---------- Cross lane_down into the pixel domain ----------
     (* ASYNC_REG = "TRUE" *) logic [3:0] lane_meta, lane_pix;
@@ -116,33 +140,84 @@ module pulse4_top
         .sx(sx), .sy(sy), .hsync(hsync), .vsync(vsync), .de(de)
     );
 
-    // ---------- Song timeline ----------
-    logic playing = 1'b0;
-    always_ff @(posedge CLK100MHZ) begin
-        if      (in_settings) playing <= 1'b0;     // opening settings stops the song
-        else if (song_start)  playing <= 1'b1;
+    // ---------- Screen flow ----------
+    if (USE_CHART) begin : g_flow
+        logic [2:0]   st_d = 3'd0;
+        logic         fsm_playing;
+        logic [15:0]  tbl_len, len_ms;
+        logic [127:0] title_unused;
+
+        song_table #(.ADDR_W(10)) u_songs (
+            .sel_song(sel_song), .sel_diff(sel_diff),
+            .song_len_ms(tbl_len), .song_title(title_unused),
+            .song_bpm_str(song_bpm_str), .diff_str(diff_str),
+            .base_addr(), .note_cnt()
+        );
+
+        assign len_ms = (SONG_LEN_OVERRIDE_MS != 0) ? 16'(SONG_LEN_OVERRIDE_MS) : tbl_len;
+
+        // The countdown lasts PREROLL_MS, so song_time reaches 0 when playing starts
+        game_fsm #(.CLK_HZ(100_000_000), .COUNTDOWN_MS(PREROLL_MS)) fsm (
+            .clk(CLK100MHZ), .rst(rst_game),
+            .btn_up_p(bu && !in_settings), .btn_down_p(bd && !in_settings),
+            .btn_left_p(bl && !in_settings), .btn_right_p(br && !in_settings),
+            .btn_enter_p(enter_press && !in_settings),
+            .btn_settings_p(1'b0),
+            .song_finished(song_time >= $signed({16'd0, len_ms})),
+            .state(flow_state), .sel_song(sel_song), .sel_diff(sel_diff),
+            .countdown_sec(countdown_sec),
+            .timer_rst(), .playing(fsm_playing)
+        );
+
+        always_ff @(posedge CLK100MHZ) st_d <= flow_state;
+
+        assign song_start     = (flow_state == ST_COUNTDOWN) && (st_d != ST_COUNTDOWN);
+        assign timer_run      = (flow_state == ST_COUNTDOWN) || (flow_state == ST_PLAYING);
+        assign timer_clr      = rst_game || (flow_state == ST_TITLE) || (flow_state == ST_SELECT);
+        assign playing        = fsm_playing;
+        assign results_active = (flow_state == ST_RESULTS);
+        assign bc_set         = bc && (in_settings || flow_state == ST_SELECT);
+        assign song_len_ms    = len_ms;
+    end else begin : g_flow
+        // Short test flow: Enter starts, BTNC opens settings, song ends at SONG_END_MS
+        logic pl = 1'b0;
+        logic ra = 1'b0;
+
+        always_ff @(posedge CLK100MHZ) begin
+            if      (in_settings) pl <= 1'b0;     // opening settings stops the song
+            else if (song_start)  pl <= 1'b1;
+        end
+
+        always_ff @(posedge CLK100MHZ) begin
+            if (rst_game || song_start || in_settings)
+                ra <= 1'b0;
+            else if (song_time >= $signed(32'(SONG_END_MS)))
+                ra <= 1'b1;
+        end
+
+        assign song_start     = enter_press && !in_settings;
+        assign timer_run      = pl;
+        assign timer_clr      = rst_game || in_settings;
+        assign playing        = pl;
+        assign results_active = ra;
+        assign bc_set         = bc;
+        assign flow_state     = ST_PLAYING;
+        assign sel_song       = 2'd0;
+        assign sel_diff       = 2'd1;
+        assign countdown_sec  = 2'd3;
+        assign song_len_ms    = 16'd0;
+        assign song_bpm_str   = "120 BPM ";
+        assign diff_str       = "NORMAL  ";
     end
 
-    logic signed [31:0] song_time;
-    logic               song_zero;
-
+    // ---------- Song timeline ----------
     song_timer #(.PREROLL_MS(PREROLL_MS)) timer (
-        .clk(CLK100MHZ), .reset(rst_game || in_settings),
-        .start(song_start), .running(playing),
+        .clk(CLK100MHZ), .reset(timer_clr),
+        .start(song_start), .running(timer_run),
         .tick_ms(), .song_zero(song_zero), .song_time_ms(song_time)
     );
 
-    // ---------- End of song ----------
-    logic results_active = 1'b0;
-    logic results_d      = 1'b0;
-
-    always_ff @(posedge CLK100MHZ) begin
-        if (rst_game || song_start || in_settings)
-            results_active <= 1'b0;
-        else if (song_time >= $signed(32'(SONG_END_MS)))
-            results_active <= 1'b1;
-    end
-
+    logic results_d = 1'b0;
     always_ff @(posedge CLK100MHZ) results_d <= results_active;
     wire results_rise = results_active && !results_d;
 
@@ -163,10 +238,22 @@ module pulse4_top
     wire [4*SLOTS*11-1:0]      slot_y;
 
     if (USE_CHART) begin : g_chart
-        chart_engine #(.S(SLOTS)) engine (
+        localparam int AWC = chart_data_pkg::ADDR_W;
+
+        // Chart of the selected song: slot = song * 3 + difficulty
+        logic [4*AWC-1:0] song_base, song_count;
+        always_comb begin
+            for (int l = 0; l < 4; l++) begin
+                song_base [AWC*l +: AWC] = AWC'(chart_data_pkg::chart_base (int'(sel_song)*3 + int'(sel_diff), l));
+                song_count[AWC*l +: AWC] = AWC'(chart_data_pkg::chart_count(int'(sel_song)*3 + int'(sel_diff), l));
+            end
+        end
+
+        chart_engine #(.S(SLOTS), .MULTI(1'b1)) engine (
             .clk(CLK100MHZ), .rst(rst_game), .restart(song_start),
             .song_time_ms(song_time), .speed_level(speed_level),
             .press(lane_press_g),
+            .song_base(song_base), .song_count(song_count),
             .judge_valid(judge_valid), .judge(judge), .error_ms(error_ms),
             .slot_valid(slot_valid), .slot_y(slot_y)
         );
@@ -289,6 +376,12 @@ module pulse4_top
         logic        waiting_key;
         logic        rejected;
         logic [1:0]  last_judge;
+        logic [2:0]  flow_state;
+        logic [1:0]  sel_song;
+        logic [1:0]  sel_diff;
+        logic [1:0]  countdown_sec;
+        logic [63:0] bpm_str;
+        logic [63:0] diff_str;
         logic [4*SLOTS-1:0]    slot_valid;
         logic [4*SLOTS*11-1:0] slot_y;
     } view_t;
@@ -314,6 +407,12 @@ module pulse4_top
         view_src.waiting_key    = waiting_key;
         view_src.rejected       = rejected;
         view_src.last_judge     = last_judge;
+        view_src.flow_state     = flow_state;
+        view_src.sel_song       = sel_song;
+        view_src.sel_diff       = sel_diff;
+        view_src.countdown_sec  = countdown_sec;
+        view_src.bpm_str        = song_bpm_str;
+        view_src.diff_str       = diff_str;
         view_src.slot_valid     = slot_valid;
         view_src.slot_y         = slot_y;
     end
@@ -446,6 +545,19 @@ module pulse4_top
         .panel(menu_panel), .on(menu_on), .rgb(menu_rgb)
     );
 
+    // ---------- Title, song select and countdown screens ----------
+    logic        scr_en;
+    logic [11:0] scr_rgb;
+
+    menu_renderer title_scr (
+        .x(sx), .y(sy), .active_video(de),
+        .game_state(view_pix.flow_state),
+        .sel_song(view_pix.sel_song), .sel_diff(view_pix.sel_diff),
+        .countdown_sec(view_pix.countdown_sec),
+        .song_bpm_str(view_pix.bpm_str), .diff_str(view_pix.diff_str),
+        .menu_rgb(scr_rgb), .menu_pixel_en(scr_en)
+    );
+
     wire jp_on = jp_raw && (judge_pix == 2'd1);
     wire jg_on = jg_raw && (judge_pix == 2'd2);
     wire jm_on = jm_raw && (judge_pix == 2'd3);
@@ -462,14 +574,16 @@ module pulse4_top
     end
 
     // ---------- Mixing ----------
-    // settings > results > HUD > judge text > note (blended) > playfield
+    // settings > title/select/countdown > results > HUD > judge text > note > playfield
     wire [11:0] pf_rgb   = {pf_r, pf_g, pf_b};
     wire [11:0] game_rgb = blend12(note_rgb, pf_rgb, int'(note_alpha));
     wire        menu_vis = de && settings_pix && menu_panel;
+    wire        scr_vis  = de && scr_en;
     wire        res_vis  = de && res_pix && !settings_pix && res_on;
     wire        hud_win  = hud_vis && hud_on;
 
     wire [11:0] out_rgb  = menu_vis ? (menu_on ? menu_rgb : 12'h000)
+                         : scr_vis  ? scr_rgb
                          : res_vis  ? res_rgb
                          : hud_win  ? hud_rgb
                          : text_on  ? text_rgb
