@@ -58,25 +58,25 @@ module song_table #(
                 note_cnt     = '{10'd22, 10'd22, 10'd22, 10'd22};
             end
 
-            // ================= SONG 1: CYBER DRIFT (25s) ====================
+            // ============ SONG 1: BLACK KNIGHT (144s, generated charts) =====
             {2'd1, 2'd0}: begin // Easy
-                song_title   = "CYBER DRIFT     ";
-                song_bpm_str = "140 BPM ";
-                song_len_ms  = 32'd25000;
+                song_title   = "BLACK KNIGHT    ";
+                song_bpm_str = "113 BPM ";
+                song_len_ms  = 32'd144000;
                 base_addr    = '{10'd44, 10'd44, 10'd44, 10'd44};
                 note_cnt     = '{10'd16, 10'd16, 10'd16, 10'd16};
             end
             {2'd1, 2'd1}: begin // Normal
-                song_title   = "CYBER DRIFT     ";
-                song_bpm_str = "140 BPM ";
-                song_len_ms  = 32'd25000;
+                song_title   = "BLACK KNIGHT    ";
+                song_bpm_str = "113 BPM ";
+                song_len_ms  = 32'd144000;
                 base_addr    = '{10'd60, 10'd60, 10'd60, 10'd60};
                 note_cnt     = '{10'd28, 10'd28, 10'd28, 10'd28};
             end
             {2'd1, 2'd2}: begin // Hard
-                song_title   = "CYBER DRIFT     ";
-                song_bpm_str = "140 BPM ";
-                song_len_ms  = 32'd25000;
+                song_title   = "BLACK KNIGHT    ";
+                song_bpm_str = "113 BPM ";
+                song_len_ms  = 32'd144000;
                 base_addr    = '{10'd88, 10'd88, 10'd88, 10'd88};
                 note_cnt     = '{10'd42, 10'd42, 10'd42, 10'd42};
             end
