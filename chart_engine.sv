@@ -17,7 +17,7 @@ module chart_engine
     input  logic               rst,
     input  logic               restart,       // one-clock pulse: song start
     input  logic signed [31:0] song_time_ms,
-    input  logic [2:0]         speed_level,
+    input  logic [4:0]         speed_level,
     input  logic [3:0]         press,         // lane press pulses (already gated)
 
     input  logic [4*ADDR_W-1:0] song_base,    // first address of the chart, per lane

@@ -19,7 +19,7 @@ module lane_painter
     input  logic               rst,
     input  logic               restart,       // one-clock pulse: song start
     input  logic signed [31:0] song_time_ms,
-    input  logic [2:0]         speed_level,   // see pulse4_pkg::approach_ms
+    input  logic [4:0]         speed_level,   // see pulse4_pkg::approach_ms
 
     input  logic [PW-1:0]      base,          // first memory address of this chart
     input  logic [PW-1:0]      count,         // notes in this chart for this lane
@@ -34,26 +34,12 @@ module lane_painter
     output logic [S*11-1:0]    slot_y         // 11-bit signed note centers
 );
     localparam logic [19:0] CHART_END = 20'hFFFFF;   // also ends the demo chart
-    localparam int TRAVEL = HIT_C + NOTE_H/2;        // spawn center = -NOTE_H/2
 
-    // Q16 pixels per ms for one approach time (same table as the scheduler)
-    function automatic int q16(input int t);
-        return (TRAVEL*65536 + t/2) / t;
-    endfunction
-
+    // Pixels per ms (Q16) and approach time for the chosen scroll speed
     int approach, speed;
     always_comb begin
         approach = approach_ms(speed_level);
-        case (speed_level)
-            3'd0:    speed = q16(approach_ms(3'd0));
-            3'd1:    speed = q16(approach_ms(3'd1));
-            3'd2:    speed = q16(approach_ms(3'd2));
-            3'd3:    speed = q16(approach_ms(3'd3));
-            3'd4:    speed = q16(approach_ms(3'd4));
-            3'd5:    speed = q16(approach_ms(3'd5));
-            3'd6:    speed = q16(approach_ms(3'd6));
-            default: speed = q16(approach_ms(3'd7));
-        endcase
+        speed    = spd_q16(speed_level);
     end
 
     localparam logic [1:0] ST_ADDR = 2'd0;   // present the ROM address

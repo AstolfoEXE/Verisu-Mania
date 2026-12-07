@@ -7,33 +7,17 @@ module single_note_scheduler
 ) (
     input  logic               clk,
     input  logic signed [31:0] song_time_ms,
-    input  logic [2:0]         speed_level,    // see pulse4_pkg::approach_ms
+    input  logic [4:0]         speed_level,    // see pulse4_pkg::approach_ms
 
     output logic               note_visible,
     output logic [1:0]         note_lane,
     output logic signed [10:0] note_y      // note center, can be negative
 );
-    localparam int TRAVEL = HIT_C + NOTE_H/2;                 // spawn center = -NOTE_H/2
-
-    // Q16 pixels per ms for one approach time. Only called with constants,
-    // so no divider is built.
-    function automatic int q16(input int t);
-        return (TRAVEL*65536 + t/2) / t;
-    endfunction
-
+    // Pixels per ms (Q16) and approach time for the chosen scroll speed
     int approach, speed;
     always_comb begin
         approach = approach_ms(speed_level);
-        case (speed_level)
-            3'd0:    speed = q16(approach_ms(3'd0));
-            3'd1:    speed = q16(approach_ms(3'd1));
-            3'd2:    speed = q16(approach_ms(3'd2));
-            3'd3:    speed = q16(approach_ms(3'd3));
-            3'd4:    speed = q16(approach_ms(3'd4));
-            3'd5:    speed = q16(approach_ms(3'd5));
-            3'd6:    speed = q16(approach_ms(3'd6));
-            default: speed = q16(approach_ms(3'd7));
-        endcase
+        speed    = spd_q16(speed_level);
     end
 
     logic signed [31:0] dt_full;

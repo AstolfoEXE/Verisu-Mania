@@ -6,7 +6,7 @@ module settings_renderer
     input  logic [9:0]  sx,
     input  logic [9:0]  sy,
     input  logic [2:0]  menu_row,
-    input  logic [2:0]  speed_level,
+    input  logic [4:0]  speed_level,
     input  logic [1:0]  skin,
     input  logic [31:0] keybinds,
     input  logic        waiting_key,
@@ -26,11 +26,16 @@ module settings_renderer
 
     logic [8*N-1:0] chars;
     logic [9:0]     y0;
-    logic [7:0]     digit, key;
+    logic [7:0]     tens, ones, key, spd_v;
     logic [8*7-1:0] skin_name;
 
     always_comb begin
-        digit = "1" + 8'(speed_level);
+        // speed is shown as 1 .. 20
+        spd_v = 8'(speed_level) + 8'd1;
+        tens  = (spd_v >= 8'd20) ? "2" : (spd_v >= 8'd10) ? "1" : " ";
+        ones  = "0" + ((spd_v >= 8'd20) ? (spd_v - 8'd20) :
+                       (spd_v >= 8'd10) ? (spd_v - 8'd10) : spd_v);
+
         case (skin)
             SKIN_BAR:    skin_name = "BAR    ";
             SKIN_CIRCLE: skin_name = "CIRCLE ";
@@ -48,7 +53,7 @@ module settings_renderer
                 y0  = 10'(ROW0_Y + r*ROW_H);
                 rgb = (menu_row == 3'(r)) ? 12'hFE4 : 12'h99A;
                 case (3'(r))
-                    ROW_SPEED: chars = {" SPEED    < ", digit, " > "};
+                    ROW_SPEED: chars = {" SPEED   < ", tens, ones, " > "};
                     ROW_SKIN:  chars = {" SKIN    ", skin_name};
                     ROW_BACK:  chars = " BACK           ";
                     default: begin

@@ -14,7 +14,7 @@ module settings_store
 
     output logic        open,         // settings screen is showing
     output logic [2:0]  menu_row,
-    output logic [2:0]  speed_level,
+    output logic [4:0]  speed_level,  // 0 .. SPEED_LEVELS-1
     output logic [1:0]  skin,
     output logic [31:0] keybinds,
     output logic        waiting_key,
@@ -57,8 +57,8 @@ module settings_store
                 end else if (btn_down) begin
                     menu_row <= (menu_row == ROW_BACK) ? ROW_SPEED : menu_row + 3'd1;
                 end else if (menu_row == ROW_SPEED) begin
-                    if (btn_right && speed_level != 3'd7) speed_level <= speed_level + 3'd1;
-                    if (btn_left  && speed_level != 3'd0) speed_level <= speed_level - 3'd1;
+                    if (btn_right && speed_level != 5'(SPEED_LEVELS - 1)) speed_level <= speed_level + 5'd1;
+                    if (btn_left  && speed_level != 5'd0)                 speed_level <= speed_level - 5'd1;
                 end else if (menu_row == ROW_SKIN) begin
                     if (btn_right) skin <= skin + 2'd1;
                     if (btn_left)  skin <= skin - 2'd1;

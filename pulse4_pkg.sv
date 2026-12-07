@@ -14,18 +14,63 @@ package pulse4_pkg;
     localparam logic [1:0] SKIN_ARROW   = 2'd2;  // left, down, up, right
     localparam logic [1:0] SKIN_DIAMOND = 2'd3;
 
-    // Scroll speed: level 0 (slow) .. 7 (fast). Level 3 is the default.
-    localparam logic [2:0] SPEED_DEFAULT = 3'd3;
-    function automatic int approach_ms(input logic [2:0] level);
+    // Scroll speed: level 0 (slow) .. 19 (fast), shown as 1 .. 20 in the menu.
+    // Level 4 (shown as 5) is the default, 2000 ms from the top to the hit line.
+    localparam int         SPEED_LEVELS  = 20;
+    localparam logic [4:0] SPEED_DEFAULT = 5'd4;
+    function automatic int approach_ms(input logic [4:0] level);
         case (level)
-            3'd0:    return 3000;
-            3'd1:    return 2600;
-            3'd2:    return 2300;
-            3'd3:    return 2000;
-            3'd4:    return 1700;
-            3'd5:    return 1400;
-            3'd6:    return 1100;
-            default: return 800;
+            5'd0:    return 3000;
+            5'd1:    return 2700;
+            5'd2:    return 2450;
+            5'd3:    return 2200;
+            5'd4:    return 2000;
+            5'd5:    return 1800;
+            5'd6:    return 1650;
+            5'd7:    return 1500;
+            5'd8:    return 1350;
+            5'd9:    return 1200;
+            5'd10:   return 1100;
+            5'd11:   return 1000;
+            5'd12:   return 900;
+            5'd13:   return 820;
+            5'd14:   return 740;
+            5'd15:   return 670;
+            5'd16:   return 610;
+            5'd17:   return 550;
+            5'd18:   return 500;
+            default: return 450;
+        endcase
+    endfunction
+
+    // Q16 pixels per ms for one approach time. Every branch is a constant, so
+    // no divider is built.
+    localparam int SPD_TRAVEL = HIT_C + NOTE_H/2;   // spawn center = -NOTE_H/2
+    function automatic int spd_q16_t(input int t);
+        return (SPD_TRAVEL*65536 + t/2) / t;
+    endfunction
+    function automatic int spd_q16(input logic [4:0] level);
+        case (level)
+            5'd0:    return spd_q16_t(approach_ms(5'd0));
+            5'd1:    return spd_q16_t(approach_ms(5'd1));
+            5'd2:    return spd_q16_t(approach_ms(5'd2));
+            5'd3:    return spd_q16_t(approach_ms(5'd3));
+            5'd4:    return spd_q16_t(approach_ms(5'd4));
+            5'd5:    return spd_q16_t(approach_ms(5'd5));
+            5'd6:    return spd_q16_t(approach_ms(5'd6));
+            5'd7:    return spd_q16_t(approach_ms(5'd7));
+            5'd8:    return spd_q16_t(approach_ms(5'd8));
+            5'd9:    return spd_q16_t(approach_ms(5'd9));
+            5'd10:   return spd_q16_t(approach_ms(5'd10));
+            5'd11:   return spd_q16_t(approach_ms(5'd11));
+            5'd12:   return spd_q16_t(approach_ms(5'd12));
+            5'd13:   return spd_q16_t(approach_ms(5'd13));
+            5'd14:   return spd_q16_t(approach_ms(5'd14));
+            5'd15:   return spd_q16_t(approach_ms(5'd15));
+            5'd16:   return spd_q16_t(approach_ms(5'd16));
+            5'd17:   return spd_q16_t(approach_ms(5'd17));
+            5'd18:   return spd_q16_t(approach_ms(5'd18));
+            default: return spd_q16_t(approach_ms(5'd19));
         endcase
     endfunction
 

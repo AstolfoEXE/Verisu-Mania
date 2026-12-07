@@ -49,7 +49,7 @@ module pulse4_top
 );
 
     localparam bit USE_CHART = (TEST_NOTE_TIME < 0);
-    localparam int SLOTS     = 8;              // on-screen notes tracked per lane
+    localparam int SLOTS     = 12;             // on-screen notes tracked per lane
 
     // game_fsm states
     localparam logic [2:0] ST_TITLE     = 3'd0;
@@ -153,7 +153,8 @@ module pulse4_top
     button_conditioner b_c (.clk(CLK100MHZ), .rst(rst_game), .btn(BTNC), .pulse(bc));
 
     logic       in_settings, waiting_key, rejected;
-    logic [2:0] menu_row, speed_level;
+    logic [2:0] menu_row;
+    logic [4:0] speed_level;
     logic [1:0] skin;
 
     // rst_game is power-on only, so settings survive song restarts
@@ -488,7 +489,7 @@ module pulse4_top
         logic [2:0]  grade;
         logic        results_active;
         logic [31:0] keybinds;
-        logic [2:0]  speed_level;
+        logic [4:0]  speed_level;
         logic [1:0]  skin;
         logic        in_settings;
         logic [2:0]  menu_row;
