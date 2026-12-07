@@ -65,6 +65,7 @@ module tb_flash_audio;
     logic       busy, open_o, csn, mosi, miso, sck;
 
     int errors = 0;
+    int warm_edges = 0;
 
     flash_audio_reader #(.DIV(2), .SIM(1'b1)) dut (
         .clk(clk), .rst(rst),
@@ -74,6 +75,9 @@ module tb_flash_audio;
     );
 
     flash_model flash (.csn(csn), .sck(sck), .mosi(mosi), .miso(miso));
+
+    // Clock pulses sent while the chip is deselected (the startup dummy clocks)
+    always @(posedge sck) if (csn === 1'b1) warm_edges++;
 
     logic pwm, sd;
     pwm_audio u_pwm (.clk(clk), .sample(8'd64), .aud_pwm(pwm), .aud_sd(sd));
@@ -115,9 +119,10 @@ module tb_flash_audio;
     initial begin
         repeat (5) @(posedge clk); #1;
         rst = 1'b0;
-        repeat (5) @(posedge clk); #1;
+        repeat (100) @(posedge clk); #1;      // startup dummy clocks finish
 
         check(csn === 1'b1, "chip not selected after reset");
+        check(warm_edges == 8, "8 dummy clocks are sent after reset");
 
         // Read 100 bytes starting at 0x400000
         open_at(24'h400000);

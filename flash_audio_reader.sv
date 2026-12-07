@@ -3,12 +3,16 @@
 // ordinary user pins after configuration; the clock goes out through the
 // STARTUPE2 primitive.
 //
+// STARTUPE2 swallows the first three clock cycles after configuration (they
+// switch the clock source), so after reset this module sends 8 dummy clocks
+// with the chip deselected before it accepts a start.
+//
 // Use: pulse start with the 24-bit byte address. When busy falls, pulse next
 // to read the following byte; when busy falls again, data holds that byte.
 // The chip stays selected between bytes (the clock idles low), so the address
 // advances by itself. Pulse stop to release it.
 //
-// SCK = clk / (4 * ... ) : each half period is DIV clocks, so SCK = clk / (2*DIV).
+// Each SCK half period is DIV clocks, so SCK = clk / (2*DIV).
 // DIV = 2 gives 25 MHz at 100 MHz, below the 50 MHz limit of the 0x03 read.
 // SIM = 1 puts SCK on sck_sim instead of STARTUPE2 (for the testbench).
 module flash_audio_reader #(
@@ -30,9 +34,9 @@ module flash_audio_reader #(
     input  logic        qspi_miso,
     output logic        sck_sim
 );
-    typedef enum logic [1:0] {S_IDLE, S_XFER, S_HOLD} st_t;
+    typedef enum logic [1:0] {S_WARM, S_IDLE, S_XFER, S_HOLD} st_t;
 
-    st_t         st      = S_IDLE;
+    st_t         st      = S_WARM;
     logic        sck     = 1'b0;
     logic        phase   = 1'b0;      // 0 = clock low half, 1 = clock high half
     logic        is_cmd  = 1'b0;
@@ -42,24 +46,47 @@ module flash_audio_reader #(
     logic [5:0]  bits    = 6'd0;
     logic [3:0]  cnt     = 4'd0;
 
-    assign busy   = (st == S_XFER);
-    assign open_o = (st != S_IDLE);
+    assign busy   = (st == S_XFER) || (st == S_WARM);
+    assign open_o = (st == S_XFER) || (st == S_HOLD);
 
     always_ff @(posedge clk) begin
         if (rst) begin
-            st        <= S_IDLE;
+            st        <= S_WARM;
             sck       <= 1'b0;
             phase     <= 1'b0;
             qspi_csn  <= 1'b1;
             qspi_mosi <= 1'b0;
             cnt       <= 4'd0;
-            bits      <= 6'd0;
+            bits      <= 6'd8;        // dummy clock pulses
             stop_q    <= 1'b0;
             data      <= 8'd128;
         end else begin
-            if (stop && st != S_IDLE) stop_q <= 1'b1;
+            if (stop && (st == S_XFER || st == S_HOLD)) stop_q <= 1'b1;
 
             case (st)
+                S_WARM: begin
+                    qspi_csn <= 1'b1;       // chip deselected: it ignores these clocks
+                    if (!phase) begin
+                        if (cnt == 4'(DIV-1)) begin
+                            cnt   <= 4'd0;
+                            phase <= 1'b1;
+                            sck   <= 1'b1;
+                        end else begin
+                            cnt <= cnt + 4'd1;
+                        end
+                    end else begin
+                        if (cnt == 4'(DIV-1)) begin
+                            cnt   <= 4'd0;
+                            phase <= 1'b0;
+                            sck   <= 1'b0;
+                            bits  <= bits - 6'd1;
+                            if (bits == 6'd1) st <= S_IDLE;
+                        end else begin
+                            cnt <= cnt + 4'd1;
+                        end
+                    end
+                end
+
                 S_IDLE: begin
                     qspi_csn <= 1'b1;
                     sck      <= 1'b0;
