@@ -14,6 +14,7 @@ module flash_model (
     endfunction
 
     int          cnt = 0;
+    int          sessions = 0;        // number of times the chip was selected
     logic [31:0] sh  = 32'd0;
     logic [23:0] addr = 24'd0;
     logic [7:0]  ob  = 8'd0;
@@ -25,6 +26,7 @@ module flash_model (
     always @(negedge csn) begin
         cnt = 0;
         sh  = 32'd0;
+        sessions++;
     end
 
     always @(posedge csn) miso = 1'bz;
@@ -36,7 +38,7 @@ module flash_model (
                 sh = {sh[30:0], mosi};
                 if (cnt == 32) begin
                     addr    = sh[23:0];
-                    bad_cmd = (sh[31:24] != 8'h03);
+                    if (sh[31:24] != 8'h03) bad_cmd = 1'b1;
                     ob      = byte_at(addr);
                     bitidx  = 7;
                 end
@@ -67,7 +69,7 @@ module tb_flash_audio;
     int errors = 0;
     int warm_edges = 0;
 
-    flash_audio_reader #(.DIV(2), .SIM(1'b1)) dut (
+    flash_audio_reader #(.DIV(2), .SETTLE_CLKS(100), .SIM(1'b1)) dut (
         .clk(clk), .rst(rst),
         .start(start), .addr(addr), .stop(stop), .next(next),
         .data(data), .busy(busy), .open_o(open_o),
@@ -119,16 +121,23 @@ module tb_flash_audio;
     initial begin
         repeat (5) @(posedge clk); #1;
         rst = 1'b0;
-        repeat (100) @(posedge clk); #1;      // startup dummy clocks finish
 
-        check(csn === 1'b1, "chip not selected after reset");
+        // dummy clocks, settle wait and the throwaway read must finish by themselves
+        while (busy !== 1'b0) @(posedge clk);
+        #1;
+        check(csn === 1'b1, "chip not selected after the startup sequence");
         check(warm_edges == 8, "8 dummy clocks are sent after reset");
+        check(flash.sessions == 1, "exactly one throwaway read at startup");
+        check(flash.addr === 24'h000001 || flash.addr === 24'h000000,
+              "throwaway read was at address 0");
 
-        // Read 100 bytes starting at 0x400000
+        // A start before the throwaway read is finished must not be needed:
+        // read 100 bytes starting at 0x400000
         open_at(24'h400000);
         check(csn === 1'b0 && open_o === 1'b1, "chip selected after start");
-        check(flash.bad_cmd === 1'b0, "command byte is 0x03");
+        check(flash.bad_cmd === 1'b0, "every command byte is 0x03");
         check(flash.addr === 24'h400000, "flash saw the right address");
+        check(flash.sessions == 2, "second session is the real read");
 
         for (int i = 0; i < 100; i++) begin
             read_byte(b);
