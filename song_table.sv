@@ -81,25 +81,25 @@ module song_table #(
                 note_cnt     = '{10'd42, 10'd42, 10'd42, 10'd42};
             end
 
-            // ================= SONG 2: OVERDRIVE (30s) ======================
+            // ======== SONG 2: HEAT ABNORMAL (242s, generated charts) ========
             {2'd2, 2'd0}: begin // Easy
-                song_title   = "OVERDRIVE       ";
-                song_bpm_str = "175 BPM ";
-                song_len_ms  = 32'd30000;
+                song_title   = "HEAT ABNORMAL   ";
+                song_bpm_str = "91 BPM  ";
+                song_len_ms  = 32'd242000;
                 base_addr    = '{10'd130, 10'd130, 10'd130, 10'd130};
                 note_cnt     = '{10'd24,  10'd24,  10'd24,  10'd24};
             end
             {2'd2, 2'd1}: begin // Normal
-                song_title   = "OVERDRIVE       ";
-                song_bpm_str = "175 BPM ";
-                song_len_ms  = 32'd30000;
+                song_title   = "HEAT ABNORMAL   ";
+                song_bpm_str = "91 BPM  ";
+                song_len_ms  = 32'd242000;
                 base_addr    = '{10'd154, 10'd154, 10'd154, 10'd154};
                 note_cnt     = '{10'd45,  10'd45,  10'd45,  10'd45};
             end
             {2'd2, 2'd2}: begin // Hard
-                song_title   = "OVERDRIVE       ";
-                song_bpm_str = "175 BPM ";
-                song_len_ms  = 32'd30000;
+                song_title   = "HEAT ABNORMAL   ";
+                song_bpm_str = "91 BPM  ";
+                song_len_ms  = 32'd242000;
                 base_addr    = '{10'd199, 10'd199, 10'd199, 10'd199};
                 note_cnt     = '{10'd70,  10'd70,  10'd70,  10'd70};
             end

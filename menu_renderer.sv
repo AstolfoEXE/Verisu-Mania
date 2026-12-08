@@ -60,7 +60,7 @@ module menu_renderer (
 
     text_line #(.N(18), .SCALE(2)) u_song2 (
         .sx(x), .sy(y), .x0(10'd160), .y0(10'd210),
-        .chars(sel_song == 2'd2 ? "> OVERDRIVE       " : "  OVERDRIVE       "),
+        .chars(sel_song == 2'd2 ? "> HEAT ABNORMAL   " : "  HEAT ABNORMAL   "),
         .on(px_s2)
     );
 

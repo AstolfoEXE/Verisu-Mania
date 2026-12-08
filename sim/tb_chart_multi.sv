@@ -1,9 +1,9 @@
 `timescale 1ns / 1ps
 
-// Multi-song chart test (chart_engine with MULTI = 1) on the sample
-// chart_data_pkg: slot 0 is the 12-note sample chart, slots 1..8 are the
-// 22-note demo chart stored after it. Checks that every lane stops at its own
-// last note and never reads into the neighboring chart.
+// Multi-song chart test (chart_engine with MULTI = 1) on the chart_data_pkg:
+// slot 0 is the 12-note sample chart, slots 1 and 2 are the 22-note demo chart
+// stored after it. Checks that every lane stops at its own last note and never
+// reads into the neighboring chart.
 module tb_chart_multi;
     import pulse4_pkg::*;
     import chart_data_pkg::*;
@@ -138,7 +138,7 @@ module tb_chart_multi;
         autoplay("sample lane 1 only",  0, 0, 4'b0010,  3, 0,  9);
         // Charts stored after it
         autoplay("demo slot 1 exact",   1, 0, 4'b1111, 22, 0,  0);
-        autoplay("demo slot 8 exact",   8, 0, 4'b1111, 22, 0,  0);
+        autoplay("demo slot 2 exact",   2, 0, 4'b1111, 22, 0,  0);
 
         // The painter must not show demo notes while the sample chart plays
         start_slot(0);
