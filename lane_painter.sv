@@ -36,11 +36,14 @@ module lane_painter
 );
     localparam logic [19:0] CHART_END = 20'hFFFFF;   // also ends the demo chart
 
-    // Pixels per ms (Q16) and approach time for the chosen scroll speed
-    int approach, speed;
-    always_comb begin
-        approach = approach_ms(speed_level);
-        speed    = spd_q16(speed_level);
+    // Pixels per ms (Q16) and approach time for the chosen scroll speed.
+    // They are registered: speed_level only changes in the settings screen and
+    // the painter uses these values several clocks later, so the extra clock is
+    // not visible, and the lookup stays off the multiply path.
+    int approach = 0, speed = 0;
+    always_ff @(posedge clk) begin
+        approach <= approach_ms(speed_level);
+        speed    <= spd_q16(speed_level);
     end
 
     localparam logic [1:0] ST_ADDR = 2'd0;   // present the ROM address
@@ -110,7 +113,7 @@ module lane_painter
                             !hit_bits[idx[HB-1:0]];
                     if (k == 4'd0)
                         adv <= in_list && !is_end && (dt_now < -TAIL_MS);
-                    st <= ST_CALC;
+                    st <= ST_EVAL + 2'd1;
                 end
 
                 ST_CALC: begin
