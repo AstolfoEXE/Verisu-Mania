@@ -54,7 +54,7 @@ module menu_renderer (
 
     text_line #(.N(18), .SCALE(2)) u_song1 (
         .sx(x), .sy(y), .x0(10'd160), .y0(10'd170),
-        .chars(sel_song == 2'd1 ? "> BLACK KNIGHT    " : "  BLACK KNIGHT    "),
+        .chars(sel_song == 2'd1 ? "> LAST REMOTE     " : "  LAST REMOTE     "),
         .on(px_s1)
     );
 

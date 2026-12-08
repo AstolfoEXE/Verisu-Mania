@@ -52,21 +52,21 @@ module song_table #(
                 song_len_ms  = 32'd198000;
             end
 
-            // ============ SONG 1: BLACK KNIGHT (144s, generated charts) =====
+            // ============ SONG 1: LAST REMOTE (242s, generated charts) =====
             {2'd1, 2'd0}: begin // Easy
-                song_title   = "BLACK KNIGHT    ";
-                song_bpm_str = "113 BPM ";
-                song_len_ms  = 32'd144000;
+                song_title   = "LAST REMOTE     ";
+                song_bpm_str = "78 BPM  ";
+                song_len_ms  = 32'd241700;
             end
             {2'd1, 2'd1}: begin // Normal
-                song_title   = "BLACK KNIGHT    ";
-                song_bpm_str = "113 BPM ";
-                song_len_ms  = 32'd144000;
+                song_title   = "LAST REMOTE     ";
+                song_bpm_str = "78 BPM  ";
+                song_len_ms  = 32'd241700;
             end
             {2'd1, 2'd2}: begin // Hard
-                song_title   = "BLACK KNIGHT    ";
-                song_bpm_str = "113 BPM ";
-                song_len_ms  = 32'd144000;
+                song_title   = "LAST REMOTE     ";
+                song_bpm_str = "78 BPM  ";
+                song_len_ms  = 32'd241700;
             end
 
             // ======== SONG 2: HEAT ABNORMAL (242s, generated charts) ========
