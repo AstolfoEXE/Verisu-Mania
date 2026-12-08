@@ -58,6 +58,25 @@ module lane_painter
     logic signed [31:0] e_dt;
     logic             e_ok;
 
+    // The hit memory is cleared and written from registered copies of the
+    // clear / hit signals. This keeps the long path from the judge and the
+    // reset to its 2^HB flip-flops short; the painter only reads it a few
+    // clocks later, so the one clock of delay does not matter.
+    (* max_fanout = 64 *) logic clr_q = 1'b0;
+    logic              hit_q     = 1'b0;
+    logic [HB-1:0]     hit_idx_q = '0;
+
+    always_ff @(posedge clk) begin
+        clr_q     <= rst || restart;
+        hit_q     <= hit;
+        hit_idx_q <= hit_idx[HB-1:0];
+    end
+
+    always_ff @(posedge clk) begin
+        if (clr_q)      hit_bits <= '0;
+        else if (hit_q) hit_bits[hit_idx_q] <= 1'b1;
+    end
+
     wire [PW+1:0] idx     = head + k;
     wire          in_list = (idx < count);
     wire          is_end  = (rom_data == CHART_END);
@@ -74,7 +93,6 @@ module lane_painter
             k          <= 4'd0;
             head       <= '0;
             adv        <= 1'b0;
-            hit_bits   <= '0;
             w_valid    <= '0;
             w_y        <= '0;
             slot_valid <= '0;
@@ -82,8 +100,6 @@ module lane_painter
             e_dt       <= 32'sd0;
             e_ok       <= 1'b0;
         end else begin
-            if (hit) hit_bits[hit_idx[HB-1:0]] <= 1'b1;
-
             case (st)
                 ST_ADDR: st <= ST_EVAL;
 
