@@ -7,7 +7,9 @@
 // when the design is built, not in hardware), so the hardware only has a
 // plain registered memory read and Vivado can put it in block RAM. Reading the
 // package functions directly in hardware made a long chain of logic that did
-// not meet 100 MHz.
+// not meet 100 MHz. ram_style (not rom_style) is used because Vivado follows
+// it reliably for a memory that is filled in an initial block and has two
+// read ports; with rom_style one lane was built from logic instead of block RAM.
 module chart_rom
     import chart_data_pkg::*;
 #(
@@ -20,7 +22,7 @@ module chart_rom
     input  logic [ADDR_W-1:0] addr_b,
     output logic [19:0]       data_b
 );
-    (* rom_style = "block" *) logic [19:0] mem [0:(1 << ADDR_W) - 1];
+    (* ram_style = "block" *) logic [19:0] mem [0:(1 << ADDR_W) - 1];
 
     if (DEMO) begin : g_demo
         initial begin

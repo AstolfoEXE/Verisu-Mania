@@ -106,8 +106,9 @@ module menu_renderer (
     );
 
     // --- PAUSE PANEL ---
-    text_line #(.N(6), .SCALE(3)) u_pause_title (
-        .sx(x), .sy(y), .x0(10'd248), .y0(10'd170),
+    // text_line needs a power-of-two scale: 6 chars * 8 * 4 = 192 px wide, centered on x = 320
+    text_line #(.N(6), .SCALE(4)) u_pause_title (
+        .sx(x), .sy(y), .x0(10'd224), .y0(10'd170),
         .chars("PAUSED"), .on(px_pt)
     );
 
