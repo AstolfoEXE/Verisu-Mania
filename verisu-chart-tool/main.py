@@ -3,6 +3,8 @@ import argparse
 import subprocess
 import sys
 
+from chart_compiler import package_identifier
+
 
 PROJECT_DIR = Path(__file__).resolve().parent
 
@@ -51,7 +53,7 @@ def main():
     )
     parser.add_argument(
         "audio",
-        help="Path to an audio file, for example audio/horny.mp3"
+        help="Path to an audio file, for example audio/song.mp3"
     )
 
     args = parser.parse_args()
@@ -103,12 +105,14 @@ def main():
         )
     ]
 
+    package_file = OUTPUT_DIR / f"chart_{package_identifier(song_name)}_pkg.sv"
+
     expected_files = [
         beats_csv,
         CHART_DIR / f"{song_name}_easy.csv",
         CHART_DIR / f"{song_name}_normal.csv",
         CHART_DIR / f"{song_name}_hard.csv",
-        OUTPUT_DIR / "chart_data_pkg.sv"
+        package_file
     ]
 
     for index, (step_name, script_path, arguments) in enumerate(steps):

@@ -1,7 +1,9 @@
-
+// Checks the package that chart_compiler.py generated for a song.
+// Compile it together with the generated file and name the package with a
+// define, for example:  -d SONG_PKG=chart_mysong_pkg
 module test_chart_pkg;
 
-    import chart_data_pkg::*;
+    import `SONG_PKG::*;
 
     int total;
     int previous_time;
@@ -12,18 +14,14 @@ module test_chart_pkg;
         $display("CHART PACKAGE TEST");
         $display("================================");
 
-        if (NUM_SLOTS != 3)
-            $fatal(1, "Expected 3 slots, got %0d", NUM_SLOTS);
-
-        for (int slot = 0; slot < NUM_SLOTS; slot++) begin
+        for (int d = 0; d < 3; d++) begin
 
             total = 0;
 
-            case (slot)
+            case (d)
                 0: $display("\nTesting EASY");
                 1: $display("\nTesting NORMAL");
-                2: $display("\nTesting HARD");
-                default: $fatal(1, "Invalid slot");
+                default: $display("\nTesting HARD");
             endcase
 
             for (int lane = 0; lane < 4; lane++) begin
@@ -31,29 +29,21 @@ module test_chart_pkg;
                 int base;
                 int count;
 
-                base = chart_base(slot, lane);
-                count = chart_count(slot, lane);
+                base = song_base(d, lane);
+                count = song_count(d, lane);
 
                 if (base < 0 || count < 0)
                     $fatal(1, "Invalid base/count");
 
-                case (lane)
-                    0: if (base + count > L0_N)
-                           $fatal(1, "Lane 0 boundary error");
-                    1: if (base + count > L1_N)
-                           $fatal(1, "Lane 1 boundary error");
-                    2: if (base + count > L2_N)
-                           $fatal(1, "Lane 2 boundary error");
-                    3: if (base + count > L3_N)
-                           $fatal(1, "Lane 3 boundary error");
-                endcase
+                if (base + count > song_len(lane))
+                    $fatal(1, "Lane %0d boundary error", lane);
 
                 total += count;
                 previous_time = -1;
 
                 for (int i = 0; i < count; i++) begin
 
-                    current_time = int'(lane_time(lane, base + i));
+                    current_time = int'(song_time(lane, base + i));
 
                     if (current_time < 2000)
                         $fatal(1, "Timestamp below minimum");
@@ -71,21 +61,13 @@ module test_chart_pkg;
                     previous_time = current_time;
                 end
 
-                $display(
-                    "Lane %0d: %0d notes - PASS",
-                    lane,
-                    count
-                );
+                $display("Lane %0d: %0d notes - PASS", lane, count);
             end
 
             if (total <= 0)
-                $fatal(1, "Slot %0d contains no notes", slot);
+                $fatal(1, "Chart %0d contains no notes", d);
 
-            $display(
-                "Slot %0d: %0d notes - PASS",
-                slot,
-                total
-            );
+            $display("Chart %0d: %0d notes - PASS", d, total);
         end
 
         $display("\n================================");
