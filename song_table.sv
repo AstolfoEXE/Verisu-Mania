@@ -11,7 +11,7 @@ module song_table #(
     output logic [63:0]       song_bpm_str, // 8-char ASCII BPM label
     output logic [63:0]       diff_str,     // 8-char ASCII difficulty label
 
-    // Per-lane slice bounds in unified chart BRAM
+    // Per-lane slice bounds in unified chart BRAM (not used any more)
     output logic [ADDR_W-1:0] base_addr [0:3],
     output logic [ADDR_W-1:0] note_cnt  [0:3]
 );
@@ -35,27 +35,21 @@ module song_table #(
         end
 
         case ({sel_song, sel_diff})
-            // ================= SONG 0: TUTORIAL PULSE (16s) =================
+            // ====== SONG 0: EVERYTHING WILL FREEZE (198s, generated charts) ======
             {2'd0, 2'd0}: begin // Easy
-                song_title   = "TUTORIAL PULSE  ";
+                song_title   = "EVERYTHING WILL ";
                 song_bpm_str = "120 BPM ";
-                song_len_ms  = 32'd16000;
-                base_addr    = '{10'd0, 10'd0, 10'd0, 10'd0};
-                note_cnt     = '{10'd8, 10'd8, 10'd8, 10'd8};
+                song_len_ms  = 32'd198000;
             end
             {2'd0, 2'd1}: begin // Normal
-                song_title   = "TUTORIAL PULSE  ";
+                song_title   = "EVERYTHING WILL ";
                 song_bpm_str = "120 BPM ";
-                song_len_ms  = 32'd16000;
-                base_addr    = '{10'd8,  10'd8,  10'd8,  10'd8};
-                note_cnt     = '{10'd14, 10'd14, 10'd14, 10'd14};
+                song_len_ms  = 32'd198000;
             end
             {2'd0, 2'd2}: begin // Hard
-                song_title   = "TUTORIAL PULSE  ";
+                song_title   = "EVERYTHING WILL ";
                 song_bpm_str = "120 BPM ";
-                song_len_ms  = 32'd16000;
-                base_addr    = '{10'd22, 10'd22, 10'd22, 10'd22};
-                note_cnt     = '{10'd22, 10'd22, 10'd22, 10'd22};
+                song_len_ms  = 32'd198000;
             end
 
             // ============ SONG 1: BLACK KNIGHT (144s, generated charts) =====
@@ -63,22 +57,16 @@ module song_table #(
                 song_title   = "BLACK KNIGHT    ";
                 song_bpm_str = "113 BPM ";
                 song_len_ms  = 32'd144000;
-                base_addr    = '{10'd44, 10'd44, 10'd44, 10'd44};
-                note_cnt     = '{10'd16, 10'd16, 10'd16, 10'd16};
             end
             {2'd1, 2'd1}: begin // Normal
                 song_title   = "BLACK KNIGHT    ";
                 song_bpm_str = "113 BPM ";
                 song_len_ms  = 32'd144000;
-                base_addr    = '{10'd60, 10'd60, 10'd60, 10'd60};
-                note_cnt     = '{10'd28, 10'd28, 10'd28, 10'd28};
             end
             {2'd1, 2'd2}: begin // Hard
                 song_title   = "BLACK KNIGHT    ";
                 song_bpm_str = "113 BPM ";
                 song_len_ms  = 32'd144000;
-                base_addr    = '{10'd88, 10'd88, 10'd88, 10'd88};
-                note_cnt     = '{10'd42, 10'd42, 10'd42, 10'd42};
             end
 
             // ======== SONG 2: HEAT ABNORMAL (242s, generated charts) ========
@@ -86,22 +74,16 @@ module song_table #(
                 song_title   = "HEAT ABNORMAL   ";
                 song_bpm_str = "91 BPM  ";
                 song_len_ms  = 32'd242000;
-                base_addr    = '{10'd130, 10'd130, 10'd130, 10'd130};
-                note_cnt     = '{10'd24,  10'd24,  10'd24,  10'd24};
             end
             {2'd2, 2'd1}: begin // Normal
                 song_title   = "HEAT ABNORMAL   ";
                 song_bpm_str = "91 BPM  ";
                 song_len_ms  = 32'd242000;
-                base_addr    = '{10'd154, 10'd154, 10'd154, 10'd154};
-                note_cnt     = '{10'd45,  10'd45,  10'd45,  10'd45};
             end
             {2'd2, 2'd2}: begin // Hard
                 song_title   = "HEAT ABNORMAL   ";
                 song_bpm_str = "91 BPM  ";
                 song_len_ms  = 32'd242000;
-                base_addr    = '{10'd199, 10'd199, 10'd199, 10'd199};
-                note_cnt     = '{10'd70,  10'd70,  10'd70,  10'd70};
             end
 
             default: ;

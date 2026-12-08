@@ -7,16 +7,17 @@
 // Times are in ms, ascending inside a chart, and need no end marker: the
 // hardware stops after chart_count() notes. A lane may have 0 notes.
 //
-// Content: slot 0 is the 12-note sample chart, slots 1 and 2 point at the
-// 22-note demo chart, slots 3..5 (song 1) are the generated Easy / Normal /
-// Hard charts of the 144 s track Black Knight (detected beats, about 113 BPM)
-// and slots 6..8 (song 2) are the generated charts of the 242 s track Heat
+// Content: slots 0..2 (song 0) are the Easy / Normal / Hard charts of
+// Everything Will Freeze (120 BPM, in chart_ewf_pkg), slots 3..5 (song 1) are
+// Black Knight (detected beats, about 113 BPM) and slots 6..8 (song 2) are Heat
 // Abnormal (constant grid, about 91.5 BPM). Time 0 = start of the audio file.
 // Targets: roughly 2 / 3.5 / 4.5 stars in osu!mania 4K.
 //
-// The memory of a lane is L (first song) followed by M (second song).
+// The memory of a lane is L (the old sample and demo entries, then Black Knight),
+// then M (Heat Abnormal), then the Everything Will Freeze list. The first 8 or 9
+// entries of L are left over from the old sample and demo charts and are not used.
 package chart_data_pkg;
-    localparam int ADDR_W    = 11;               // up to 2048 notes per lane
+    localparam int ADDR_W    = 12;               // up to 4096 notes per lane
     localparam int DEPTH     = 1 << ADDR_W;
     localparam int NUM_SLOTS = 9;
 
@@ -329,32 +330,42 @@ package chart_data_pkg;
         236489,236981,237309,237637,237965,238293,238620,239112,239440,239932
     };
 
+    // Length of the L and M data of a lane; the Everything Will Freeze list follows
+    function automatic int lm_len(input int lane);
+        case (lane)
+            0:       return L0_N + M0_N;
+            1:       return L1_N + M1_N;
+            2:       return L2_N + M2_N;
+            default: return L3_N + M3_N;
+        endcase
+    endfunction
+
     function automatic logic [19:0] lane0_time(input int a);
         if (a < 0)                 return 20'd0;
         else if (a < L0_N)         return 20'(L0_T[a]);
         else if (a < L0_N + M0_N)  return 20'(M0_T[a - L0_N]);
-        else                       return 20'd0;
+        else                       return chart_ewf_pkg::ewf_time(0, a - L0_N - M0_N);
     endfunction
 
     function automatic logic [19:0] lane1_time(input int a);
         if (a < 0)                 return 20'd0;
         else if (a < L1_N)         return 20'(L1_T[a]);
         else if (a < L1_N + M1_N)  return 20'(M1_T[a - L1_N]);
-        else                       return 20'd0;
+        else                       return chart_ewf_pkg::ewf_time(1, a - L1_N - M1_N);
     endfunction
 
     function automatic logic [19:0] lane2_time(input int a);
         if (a < 0)                 return 20'd0;
         else if (a < L2_N)         return 20'(L2_T[a]);
         else if (a < L2_N + M2_N)  return 20'(M2_T[a - L2_N]);
-        else                       return 20'd0;
+        else                       return chart_ewf_pkg::ewf_time(2, a - L2_N - M2_N);
     endfunction
 
     function automatic logic [19:0] lane3_time(input int a);
         if (a < 0)                 return 20'd0;
         else if (a < L3_N)         return 20'(L3_T[a]);
         else if (a < L3_N + M3_N)  return 20'(M3_T[a - L3_N]);
-        else                       return 20'd0;
+        else                       return chart_ewf_pkg::ewf_time(3, a - L3_N - M3_N);
     endfunction
 
     function automatic logic [19:0] lane_time(input int lane, input int a);
@@ -366,10 +377,10 @@ package chart_data_pkg;
         endcase
     endfunction
 
-    // slot 0 = the sample chart, slots 3..5 = Black Knight, slots 6..8 = Heat
-    // Abnormal, slots 1 and 2 = demo chart
+    // slots 0..2 = Everything Will Freeze, 3..5 = Black Knight, 6..8 = Heat Abnormal
     function automatic int chart_base(input int slot, input int lane);
         case (slot)
+            0, 1, 2: return lm_len(lane) + chart_ewf_pkg::ewf_base(slot, lane);
             3: begin
                 case (lane)
                     0: return 8;
@@ -418,13 +429,13 @@ package chart_data_pkg;
                     default: return 946;
                 endcase
             end
-            0:       return 0;
-            default: return 3;
+            default: return 0;
         endcase
     endfunction
 
     function automatic int chart_count(input int slot, input int lane);
         case (slot)
+            0, 1, 2: return chart_ewf_pkg::ewf_count(slot, lane);
             3: begin
                 case (lane)
                     0: return 95;
@@ -473,15 +484,7 @@ package chart_data_pkg;
                     default: return 416;
                 endcase
             end
-            0: return 3;
-            default: begin
-                case (lane)
-                    0:       return 5;
-                    1:       return 6;
-                    2:       return 6;
-                    default: return 5;
-                endcase
-            end
+            default: return 0;
         endcase
     endfunction
 

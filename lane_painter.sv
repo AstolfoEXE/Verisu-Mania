@@ -13,7 +13,8 @@ module lane_painter
 #(
     parameter int S       = 8,      // notes tracked per lane
     parameter int TAIL_MS = 300,    // keep drawing a note this long after its time
-    parameter int PW      = 10      // index / address width
+    parameter int PW      = 10,     // memory address width
+    parameter int HB      = 11      // bits of the chart-relative note index (2^HB notes per chart)
 ) (
     input  logic               clk,
     input  logic               rst,
@@ -51,7 +52,7 @@ module lane_painter
     logic [3:0]       k;                     // slot being worked on
     logic [PW+1:0]    head;                  // first chart entry still on screen
     logic             adv;                   // entry at head has expired
-    logic [(1<<PW)-1:0] hit_bits;            // notes that were hit
+    logic [(1<<HB)-1:0] hit_bits;            // notes that were hit
     logic [S-1:0]     w_valid;
     logic [S*11-1:0]  w_y;
     logic signed [31:0] e_dt;
@@ -81,7 +82,7 @@ module lane_painter
             e_dt       <= 32'sd0;
             e_ok       <= 1'b0;
         end else begin
-            if (hit) hit_bits[hit_idx] <= 1'b1;
+            if (hit) hit_bits[hit_idx[HB-1:0]] <= 1'b1;
 
             case (st)
                 ST_ADDR: st <= ST_EVAL;
@@ -90,7 +91,7 @@ module lane_painter
                     e_dt <= dt_now;
                     e_ok <= in_list && !is_end &&
                             (dt_now <= approach) && (dt_now >= -TAIL_MS) &&
-                            !hit_bits[idx[PW-1:0]];
+                            !hit_bits[idx[HB-1:0]];
                     if (k == 4'd0)
                         adv <= in_list && !is_end && (dt_now < -TAIL_MS);
                     st <= ST_CALC;

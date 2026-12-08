@@ -46,9 +46,9 @@ module menu_renderer (
         .chars("SELECT SONG"), .on(px_hdr)
     );
 
-    text_line #(.N(18), .SCALE(2)) u_song0 (
+    text_line #(.N(24), .SCALE(2)) u_song0 (
         .sx(x), .sy(y), .x0(10'd160), .y0(10'd130),
-        .chars(sel_song == 2'd0 ? "> TUTORIAL PULSE  " : "  TUTORIAL PULSE  "),
+        .chars(sel_song == 2'd0 ? "> EVERYTHING WILL FREEZE" : "  EVERYTHING WILL FREEZE"),
         .on(px_s0)
     );
 
@@ -146,9 +146,9 @@ module menu_renderer (
             else if (px_prompt) menu_rgb = 12'hFFF;
         end else if (game_state == ST_SELECT) begin
             menu_pixel_en = 1'b1;
-            if ((sel_song == 2'd0 && y >= 126 && y <= 150 && x >= 150 && x <= 490) ||
-                (sel_song == 2'd1 && y >= 166 && y <= 190 && x >= 150 && x <= 490) ||
-                (sel_song == 2'd2 && y >= 206 && y <= 230 && x >= 150 && x <= 490)) begin
+            if ((sel_song == 2'd0 && y >= 126 && y <= 150 && x >= 150 && x <= 560) ||
+                (sel_song == 2'd1 && y >= 166 && y <= 190 && x >= 150 && x <= 560) ||
+                (sel_song == 2'd2 && y >= 206 && y <= 230 && x >= 150 && x <= 560)) begin
                 menu_rgb = 12'h235;
             end
 
