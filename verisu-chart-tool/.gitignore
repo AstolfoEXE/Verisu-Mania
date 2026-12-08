@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+
+.venv/
+venv/
+env/
+
+obj_dir/
+
+*.o
+*.exe
+*.dll
+*.a
+*.so
+
+audio/*.mp3
+audio/*.wav
