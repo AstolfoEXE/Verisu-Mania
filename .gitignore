@@ -15,3 +15,9 @@ webtalk*
 # Archives (keep source files in the repo instead)
 *.rar
 *.zip
+
+# Song audio and flash images (copyrighted, never commit)
+*.mp3
+*.raw
+*.mcs
+*.wav
