@@ -1,89 +1,143 @@
 # Verisu Mania
 
-A four-key, osu!mania-style rhythm game in SystemVerilog for the Digilent Nexys A7 (CPE222 final project). Notes fall down four lanes on a 640x480 VGA display, the player hits them with a PS/2 keyboard, and each hit is judged Perfect, Good, or Miss.
+A four-key, osu!mania-style rhythm game written in SystemVerilog for the Digilent Nexys A7-100T (CPE222 final project). Notes fall down four lanes on a 640x480 VGA display. The player hits them with a PS/2 keyboard, and each hit is judged Perfect, Good or Miss. The song audio is streamed from the board's QSPI flash and played on the audio jack. Three songs with Easy, Normal and Hard charts are included.
+
+## Features
+
+- Title, song select, countdown, play, pause (with a 3 s resume countdown) and results screens, driven by one FSM (`game_fsm`).
+- Four-lane chart playback with per-lane judging (Perfect within 40 ms, Good within 100 ms, otherwise Miss).
+- Score, combo, max combo, accuracy percentage and a grade (S 95%+, A 90%+, B 80%+, C 70%+, otherwise D).
+- Settings screen: scroll speed (20 levels), note skin (bar, circle, arrow, diamond) and rebinding of the four lane keys.
+- Song audio from the QSPI flash (raw 8-bit mono, 16 kHz) through PWM on the audio jack.
+- A PC-side chart tool (`verisu-chart-tool/`) that detects the beats of an audio file and writes Easy, Normal and Hard charts as a SystemVerilog package. It was not used for the charts of the three included songs (see "Songs and charts").
+
+## What you need
+
+- Nexys A7-100T, a VGA monitor, a PS/2 keyboard (USB keyboards work through the board's PS/2 emulation on the USB HID port), and speakers or headphones on the audio jack.
+- Vivado with Nexys A7-100T support.
+- Optional, to make new charts with the tool: Python 3 and the packages in `verisu-chart-tool/requirements.txt`.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| D, F, J, K | Lanes 1 to 4 |
-| Enter | Start / restart |
-| BTNC | Open settings (stops the song) |
-| BTNU / BTND | Settings: pick a row |
-| BTNL / BTNR | Settings: change speed or skin |
-| BTNC on a lane row | Rebind: press a letter or digit, or BTNC to cancel |
-| BTNC on BACK | Close settings |
+| D, F, J, K | Lanes 1 to 4 (default, can be rebound) |
+| Enter | Start, confirm, continue after a pause |
+| BTNU / BTND | Song select: choose song. Settings: choose row |
+| BTNL / BTNR | Song select: choose difficulty. Settings: change speed or skin |
+| BTNC | Open settings (from song select). In settings: select row, rebind a lane key, or close from BACK |
+| Esc | Pause while playing. Back on the song select screen |
+| Backspace | Quit to song select from the pause screen |
 
-D, F, J, K are the default lane keys.
+## Build
 
-## Status
+1. Create a Vivado project for the Nexys A7-100T part (`xc7a100tcsg324-1`).
+2. Add all `.sv` files in the repository root as design sources and set `pulse4_top` as the top module. Do not add `sim/`, `verisu-chart-tool/`, `audio_test_top.sv` or `keyboard_test.sv` (separate test tops).
+3. Compile the song packages before `chart_data_pkg.sv`: `chart_ewf_pkg.sv`, `chart_lastremote_pkg.sv` and `chart_heatabnormal_pkg.sv`. In Vivado, move them above `chart_data_pkg.sv` in the compile order if needed.
+4. Add the clock IP `ip/clk_wiz_vga.xci` (Clocking Wizard, 100 MHz in, one output at about 25.2 MHz for 640x480, active-high `reset`, `locked` output).
+5. Add the constraints: `constraint/Nexys-A7-100T-Master.xdc` (Digilent pin file with the pins of `pulse4_top` enabled) and `constraint/clock_groups.xdc` (declares the 100 MHz and pixel clocks asynchronous). Do not add `constraint/audio_test.xdc`.
+6. Run synthesis, implementation and generate the bitstream. Program the board.
 
-| Phase | State |
+## Audio in flash
+
+Each song is a raw file of unsigned 8-bit mono samples at 16 kHz, stored in the QSPI flash after the bitstream:
+
+| Song | Flash address |
 |---|---|
-| PS/2 keyboard, VGA playfield, song timer | Done |
-| Single-note scheduler and `lane_judge` | Done |
-| Text renderer, on-screen judgment, LED feedback | Done (needs hardware check) |
-| Chart playback, four-lane judging | Planned |
-| Score, combo, HUD, results screen | Done (needs hardware check) |
-| Settings (speed, keybinds, skins) | Done (needs hardware check) |
-| Song select | Planned |
-| Audio and PC-side chart generator | Planned |
+| 0 Everything Will Freeze | `0x00400000` |
+| 1 Last Remote | `0x00800000` |
+| 2 Heat Abnormal | `0x00C00000` |
+
+Each slot is 4 MiB, about 262 s. Convert a song with:
+
+```
+ffmpeg -i song.mp3 -ac 1 -ar 16000 -f u8 song.raw
+```
+
+Then write each `.raw` file to its address with Vivado Hardware Manager (add the board's configuration memory device, then program the file at that offset). The audio files are not in this repository (see References).
 
 ## Architecture
 
-- 100 MHz domain: keyboard, `song_timer`, scheduler, `lane_judge`, score and combo.
-- Pixel domain (from `clk_wiz_vga`): `simple_480p`, playfield, notes, text.
-- State goes to the pixel domain through `snapshot_cdc`. Per-lane held state goes through a two-flop synchronizer. One-clock event pulses are never sent across directly.
+```
+PS/2 keyboard -> keyboard_input -----------+
+BTN* -> button_conditioner -> settings_store, game_fsm
+                                           |
+song_timer -> chart_engine (per lane: chart_rom, lane_chart_player, lane_painter)
+                 |   judge_serializer -> score_combo -> div_u32 (accuracy)
+                 |                                     |
+        100 MHz clock domain                           v
+        ---------------------- snapshot_cdc -----------------------
+        pixel clock domain (clk_wiz_vga, about 25.2 MHz)
+simple_480p -> playfield / note_field / text / hud / menu / results / settings renderers -> VGA
+flash_audio_reader (QSPI) -> pwm_audio -> audio jack
+```
+
+The game logic runs at 100 MHz. The video runs on the pixel clock from `clk_wiz_vga`. State goes to the pixel domain through `snapshot_cdc`, and the held-key state goes through a two-flop synchronizer. One-clock pulses are never sent across directly.
+
+## Source files
 
 | File | Role |
 |---|---|
 | `pulse4_top.sv` | Top level |
-| `pulse4_pkg.sv` | Layout constants |
+| `pulse4_pkg.sv` | Layout constants, scroll speeds, default keys |
+| `game_fsm.sv` | Screen flow FSM (title, select, countdown, playing, paused, resume, results) |
+| `song_table.sv`, `song_timer.sv` | Song names, BPM, length; signed millisecond song time with preroll |
 | `ps2_receiver.sv`, `scan_decoder.sv`, `key_tracker.sv`, `keyboard_input.sv` | Keyboard chain |
-| `song_timer.sv` | Signed millisecond song time with preroll |
-| `single_note_scheduler.sv` | Test note position (replaced by chart playback later) |
-| `lane_judge.sv` | Perfect (40 ms), Good (100 ms), Miss timing judge |
-| `simple_480p.sv`, `playfield_renderer.sv`, `note_renderer.sv` | Video |
-| `font_pkg.sv`, `text_line.sv` | 8x8 text rendering |
-| `button_conditioner.sv`, `settings_store.sv`, `keybind_capture.sv`, `settings_renderer.sv` | Settings menu |
-| `score_combo.sv` | Score, combo, max combo, hit counts, accuracy terms |
-| `div_u32.sv` | Restoring divider for the accuracy percentage |
-| `bin2bcd.sv` | Binary to packed BCD for the on-screen numbers |
-| `num_pkg.sv` | Number and grade formatting helpers |
-| `hud_renderer.sv` | Score and combo panel in the left margin |
-| `results_renderer.sv` | End-of-song summary screen |
-| `snapshot_cdc.sv` | Multi-bit state crossing |
+| `button_conditioner.sv`, `settings_store.sv`, `keybind_capture.sv`, `settings_renderer.sv` | Buttons and settings menu |
+| `chart_engine.sv`, `chart_rom.sv`, `lane_chart_player.sv`, `lane_painter.sv`, `lane_judge.sv`, `judge_serializer.sv` | Chart playback, judging and on-screen note slots |
+| `chart_data_pkg.sv`, `chart_ewf_pkg.sv`, `chart_lastremote_pkg.sv`, `chart_heatabnormal_pkg.sv` | Chart data (see `docs/chart_format.md`) |
+| `score_combo.sv`, `div_u32.sv`, `bin2bcd.sv`, `num_pkg.sv` | Score, combo, accuracy, number formatting |
+| `simple_480p.sv`, `playfield_renderer.sv`, `note_field.sv`, `note_renderer.sv`, `shape_pkg.sv` | Video timing, playfield and notes |
+| `font_pkg.sv`, `text_line.sv`, `hud_renderer.sv`, `menu_renderer.sv`, `results_renderer.sv` | Text and screens |
+| `snapshot_cdc.sv` | Multi-bit clock-domain crossing |
+| `flash_audio_reader.sv`, `pwm_audio.sv` | QSPI flash read and PWM audio |
+| `single_note_scheduler.sv`, `chart_demo_pkg.sv` | Test note and demo chart (used by the testbenches) |
+| `audio_test_top.sv`, `keyboard_test.sv`, `judge_bank.sv` | Stand-alone hardware tests and an older test module, not part of the game |
+| `constraint/` | Pin and clock constraints |
 | `sim/` | Testbenches |
+| `verisu-chart-tool/` | PC-side chart generator and previewer |
+| `docs/chart_format.md` | Chart data format |
 
-## Build
+## Songs and charts
 
-1. Create a Vivado project for the Nexys A7 FPGA part and add all `.sv` files (not `sim/`).
-2. Add the Clocking Wizard IP named `clk_wiz_vga` with a 100 MHz input, one output near 25 MHz for 640x480, an active-high `reset` port, and a `locked` output. TODO: record the exact settings used.
-3. Add the Nexys A7 constraints for `CLK100MHZ`, `PS2_CLK`, `PS2_DATA`, `VGA_*`, `LED`, and the five buttons (`constraints_buttons.xdc`). TODO: add the `.xdc` file to this repository.
-4. Generate the bitstream and program the board.
+| Song | BPM | Length | Notes (Easy / Normal / Hard) |
+|---|---|---|---|
+| Everything Will Freeze | 120 | 198 s | about 350 / 650 / 900 per minute |
+| Last Remote | 78 | 242 s | 1,206 / 2,613 / 3,613 |
+| Heat Abnormal | 91 | 242 s | 917 / 1,636 / 3,111 |
+
+### How the charts were made
+
+The charts of the three included songs were **not** made by the Python chart tool in this repository. The tool's output was not good enough, so the charts were generated by an AI assistant, Perplexity, instead. It analysed each song's audio with its own scripts: it fitted a beat grid to the audio, picked notes on a 32nd-note grid from the onset strength, and chose lanes from the spectrum. For Last Remote it also weighted note density by the loudness of the song, so the quiet intro and outro get few notes.
+
+The AI-made charts use the same package layout as the tool's output (`docs/chart_format.md`), so charts from the tool can be used the same way. Normal and Hard density follows Everything Will Freeze (about 650 and 900 notes per minute). Heat Abnormal's Easy and Normal were not tuned to those targets.
 
 ## Simulation
 
-Add the `sim/` files as simulation sources and run:
+Add the files in `sim/` as simulation sources and run the testbench you need. Check the simulator console for the result of each one.
 
-- `tb_lane_judge`: timing windows, boundaries, ignored early presses, and single result per note.
-- `tb_text_line`: glyph pixel counts and spot checks.
-- `tb_shape`: circle, arrow and diamond coverage and symmetry.
-- `tb_settings`: menu, rebinding and all scroll speeds.
-- `tb_score_combo`: Perfect/Good/Miss values, combo reset, hit counts, accuracy terms.
-- `tb_bin2bcd`: double-dabble output for a set of values.
-- `tb_div_u32`: division results, remainders and the divide-by-zero guard.
-- `tb_num_pkg`: digit strings, right alignment, percentages and grade letters.
-- `tb_hud_layout`: every HUD pixel lands in the left margin.
-- `tb_pulse4_integration`: PS/2 frames in, one Perfect out, then the results screen and a restart.
-- `tb_settings_score`: score kept across the settings screen, presses ignored while it is open, clean restart after it.
+| Testbench | Checks |
+|---|---|
+| `tb_lane_judge` | Timing windows, boundaries, ignored early presses, one result per note |
+| `tb_judge_bank`, `tb_chart_engine`, `tb_chart_multi` | Chart playback and judging for the demo chart and the multi-song data |
+| `tb_phase4_fsm_song_table`, `tb_menu_flow` | Screen FSM, song table and menu flow |
+| `tb_score_combo`, `tb_div_u32`, `tb_bin2bcd`, `tb_num_pkg`, `tb_hud_layout` | Score and number formatting, HUD layout |
+| `tb_text_line`, `tb_shape` | Text glyphs, circle, arrow and diamond coverage |
+| `tb_settings_score`, `tb_pulse4_integration` | Settings, and PS/2 frames in through the results screen and a restart |
+| `tb_flash_audio` | QSPI flash reader |
 
-Each testbench prints `PASS` or `FAILED`.
+`clk_wiz_vga_sim.sv` is a simulation stand-in for the clock IP.
 
-## References
+## References and third-party material
 
-TODO: list every third-party source used (VGA timing, PS/2 keyboard examples, fonts) and its license.
+- Digilent Nexys A7 master constraints file and reference manual (pin assignments).
+- AMD Xilinx Clocking Wizard IP (`ip/clk_wiz_vga.xci`) for the pixel clock.
+- osu!mania (game idea and rules only, no code or assets).
+- Chart tool dependencies (not used for the shipped charts): librosa 0.11.0, numpy 2.2.6, pygame 2.6.1 (see `verisu-chart-tool/requirements.txt`).
+- Charts of the included songs: generated by an AI assistant (Perplexity), not by the code in this repository.
+- TODO: list every other source used (VGA 640x480 timing, PS/2 protocol examples, font, QSPI flash read command sequence) with its license, or state that it was written from the datasheets.
+- Song audio is not in this repository. TODO: title, artist, source and license of each song (Everything Will Freeze, Last Remote, Heat Abnormal).
 
 ## Team
 
-TODO: names and IDs.
+TODO: names, IDs and work split.
