@@ -149,4 +149,10 @@ The song audio is not in this repository. All rights belong to the artists, and 
 
 ## Team
 
-TODO: names, IDs and work split.
+| Name | Student ID |
+|---|---|
+| Thas Tosthammarat | 68070503426 |
+| Theerapas Charienchitswad | 68070503429 |
+| Nanthapat Nanthapaiboon | 68070503432 |
+| Nartthawat Chomchoochuen | 68070503433 |
+| Rachanont Rungroj | 68070503451 |
