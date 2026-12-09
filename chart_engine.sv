@@ -37,7 +37,7 @@ module chart_engine
     for (genvar l = 0; l < 4; l++) begin : g_lane
         logic [ADDR_W-1:0] base_l, count_l;
         logic [ADDR_W-1:0] pptr, addr_a, addr_b, idx;
-        logic [19:0]       data_a, data_b, pdata;
+        logic [19:0]       data_a, data_b, pdata, pdata_q;
         logic              ok_q;
 
         assign base_l  = MULTI ? song_base[ADDR_W*l +: ADDR_W]  : '0;
@@ -55,11 +55,18 @@ module chart_engine
         always_ff @(posedge clk) ok_q <= (pptr < count_l);
         assign pdata = ok_q ? data_a : chart_demo_pkg::CHART_END;
 
+        // The block RAM output is registered once more before it reaches the
+        // judge. The RAM clock-to-output delay plus the judge's subtract and
+        // compare chain did not fit in one 100 MHz clock. The note time now
+        // reaches the judge one clock later; the judge only re-arms for the
+        // next note, so this does not change any result.
+        always_ff @(posedge clk) pdata_q <= pdata;
+
         lane_chart_player #(.PW(ADDR_W)) player (
             .clk(clk), .rst(rst), .restart(restart),
             .song_time_ms(song_time_ms),
             .press(press[l]),
-            .rom_addr(pptr), .rom_data(pdata),
+            .rom_addr(pptr), .rom_data(pdata_q),
             .judge_valid(jv[l]),
             .judge(jj[2*l +: 2]),
             .error_ms(je[16*l +: 16]),
