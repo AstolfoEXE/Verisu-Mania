@@ -113,7 +113,7 @@ module lane_painter
                             !hit_bits[idx[HB-1:0]];
                     if (k == 4'd0)
                         adv <= in_list && !is_end && (dt_now < -TAIL_MS);
-                    st <= ST_EVAL + 2'd1;
+                    st <= ST_CALC;
                 end
 
                 ST_CALC: begin
