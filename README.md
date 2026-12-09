@@ -32,10 +32,10 @@ A four-key, osu!mania-style rhythm game written in SystemVerilog for the Digilen
 ## Build
 
 1. Create a Vivado project for the Nexys A7-100T part (`xc7a100tcsg324-1`).
-2. Add all `.sv` files in the repository root as design sources and set `pulse4_top` as the top module. Do not add `sim/`, `verisu-chart-tool/`, `audio_test_top.sv` or `keyboard_test.sv` (separate test tops).
+2. Add all `.sv` files in the repository root as design sources and set `pulse4_top` as the top module. Do not add `sim/` or `verisu-chart-tool/`.
 3. Compile the song packages before `chart_data_pkg.sv`: `chart_ewf_pkg.sv`, `chart_lastremote_pkg.sv` and `chart_heatabnormal_pkg.sv`. In Vivado, move them above `chart_data_pkg.sv` in the compile order if needed.
-4. Add the clock IP `ip/clk_wiz_vga.xci` (Clocking Wizard, 100 MHz in, one output at about 25.2 MHz for 640x480, active-high `reset`, `locked` output).
-5. Add the constraints: `constraint/Nexys-A7-100T-Master.xdc` (Digilent pin file with the pins of `pulse4_top` enabled) and `constraint/clock_groups.xdc` (declares the 100 MHz and pixel clocks asynchronous). Do not add `constraint/audio_test.xdc`.
+4. Add the clock IP `ip/clk_wiz_vga.xci` (Clocking Wizard, 100 MHz in, one output at 25.2 MHz for 640x480, active-high `reset`, `locked` output).
+5. Add the constraints file `constraint/Nexys-A7-100T-Master.xdc`. It is the Digilent pin file with the pins of `pulse4_top` enabled, and its last lines declare the 100 MHz clock and the pixel clock asynchronous. The `SW[*]` lines in it are not used by the design, so Vivado may warn that no ports match them; the warnings can be ignored.
 6. Run synthesis, implementation and generate the bitstream. Program the board.
 
 ## Audio in flash
@@ -67,7 +67,7 @@ song_timer -> chart_engine (per lane: chart_rom, lane_chart_player, lane_painter
                  |                                     |
         100 MHz clock domain                           v
         ---------------------- snapshot_cdc -----------------------
-        pixel clock domain (clk_wiz_vga, about 25.2 MHz)
+        pixel clock domain (clk_wiz_vga, 25.2 MHz)
 simple_480p -> playfield / note_field / text / hud / menu / results / settings renderers -> VGA
 flash_audio_reader (QSPI) -> pwm_audio -> audio jack
 ```
@@ -92,8 +92,8 @@ The game logic runs at 100 MHz. The video runs on the pixel clock from `clk_wiz_
 | `snapshot_cdc.sv` | Multi-bit clock-domain crossing |
 | `flash_audio_reader.sv`, `pwm_audio.sv` | QSPI flash read and PWM audio |
 | `single_note_scheduler.sv`, `chart_demo_pkg.sv` | Test note and demo chart (used by the testbenches) |
-| `audio_test_top.sv`, `keyboard_test.sv`, `judge_bank.sv` | Stand-alone hardware tests and an older test module, not part of the game |
-| `constraint/` | Pin and clock constraints |
+| `constraint/Nexys-A7-100T-Master.xdc` | Pin constraints, 100 MHz clock and the asynchronous clock groups |
+| `ip/clk_wiz_vga.xci` | Clocking Wizard IP (25.2 MHz pixel clock) |
 | `sim/` | Testbenches |
 | `verisu-chart-tool/` | PC-side chart generator and previewer |
 | `docs/chart_format.md` | Chart data format |
@@ -119,7 +119,7 @@ Add the files in `sim/` as simulation sources and run the testbench you need. Ch
 | Testbench | Checks |
 |---|---|
 | `tb_lane_judge` | Timing windows, boundaries, ignored early presses, one result per note |
-| `tb_judge_bank`, `tb_chart_engine`, `tb_chart_multi` | Chart playback and judging for the demo chart and the multi-song data |
+| `tb_chart_engine`, `tb_chart_multi` | Chart playback and judging for the demo chart and the multi-song data |
 | `tb_phase4_fsm_song_table`, `tb_menu_flow` | Screen FSM, song table and menu flow |
 | `tb_score_combo`, `tb_div_u32`, `tb_bin2bcd`, `tb_num_pkg`, `tb_hud_layout` | Score and number formatting, HUD layout |
 | `tb_text_line`, `tb_shape` | Text glyphs, circle, arrow and diamond coverage |
@@ -132,7 +132,7 @@ Add the files in `sim/` as simulation sources and run the testbench you need. Ch
 
 - Digilent Nexys A7 reference manual and master XDC (pins, VGA, PS/2, QSPI flash).
 - AMD Xilinx Clocking Wizard IP and `STARTUPE2` primitive (7 Series Configuration User Guide, UG470).
-- Standard 640x480 at 60 Hz VGA timing (`simple_480p.sv`).
+- Project F, "Beginning FPGA Graphics" (https://projectf.io/posts/fpga-graphics/): the 640x480 at 60 Hz display timing and the `simple_480p` module (`simple_480p.sv`). Project F designs are released under the MIT licence.
 - PS/2 keyboard protocol, 11-bit frames with odd parity (`ps2_receiver.sv`).
 - Infineon/Spansion S25FL128S datasheet, READ command 0x03 (`flash_audio_reader.sv`).
 - osu!mania (game idea and rules only, no code or assets).
@@ -143,16 +143,16 @@ Add the files in `sim/` as simulation sources and run the testbench you need. Ch
 
 The song audio is not in this repository. All rights belong to the artists, and the audio is used only for this course project.
 
-- Everything Will Freeze: UNDEAD CORPORATION (artist Pinetree), album 暴君 (Tyrant), arrangement of ZUN's Flowering Night. Source: https://youtu.be/lkicMsn-s_8
+- Everything Will Freeze: UNDEAD CORPORATION (artist Pinetree), album Bokun (Tyrant), arrangement of ZUN's Flowering Night. Source: https://youtu.be/lkicMsn-s_8
 - Last Remote: CROW'S CLAW arrangement, album Over The Rainbow, of ZUN's original (Touhou 11). Source: https://youtu.be/5R_I2e1QJNs
-- Heat Abnormal: cover by 25時、ナイトコードで。 (Nightcord at 25:00, Project SEKAI) of the song by Iyowa, from SEKAI ALBUM vol.3. Source: https://youtu.be/Han5r8xiKRA
+- Heat Abnormal: cover by 25-ji, Nightcord de. (Nightcord at 25:00, Project SEKAI) of the song by Iyowa, from SEKAI ALBUM vol.3. Source: https://youtu.be/Han5r8xiKRA
 
 ## Team
 
-| Name | Student ID |
-|---|---|
-| Thas Tosthammarat | 68070503426 |
-| Theerapas Charienchitswad | 68070503429 |
-| Nanthapat Nanthapaiboon | 68070503432 |
-| Nartthawat Chomchoochuen | 68070503433 |
-| Rachanont Rungroj | 68070503451 |
+| Name | Student ID | Responsibilities |
+|---|---|---|
+| Thas Tosthammarat | 68070503426 | Playfield renderer, keyboard input, note judgement, song timer, note rendering; integration, debugging and testing |
+| Theerapas Charienchitswad | 68070503429 | Game FSM, song table, difficulty row |
+| Nanthapat Nanthapaiboon | 68070503432 | Settings screen, demonstration video |
+| Nartthawat Chomchoochuen | 68070503433 | Python chart generator tool |
+| Rachanont Rungroj | 68070503451 | Score, combo, HUD, results screen |
